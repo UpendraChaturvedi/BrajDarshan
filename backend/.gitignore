@@ -1,0 +1,34 @@
+# Security: Never push environment variables
+.env
+.env.local
+.env.development
+.env.test
+.env.production
+
+# Dependencies: Too large to push, npm install restores them
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Runtime data
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# Operating System Files
+.DS_Store
+Thumbs.db
+
+# Editor Directories
+.idea/
+.vscode/
+*.swp
+*.swo

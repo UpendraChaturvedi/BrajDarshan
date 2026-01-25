@@ -1,0 +1,45 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Merriweather:wght@400;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  /* Fonts */
+  --font-sans: 'Inter', sans-serif;
+  --font-serif: 'Merriweather', serif;
+
+  /* Custom Braj Colors (Saffron Palette) */
+  --color-braj-50: #fff7ed;
+  --color-braj-100: #ffedd5;
+  --color-braj-200: #fed7aa;
+  --color-braj-300: #fdba74;
+  --color-braj-400: #fb923c;
+  --color-braj-500: #f97316;
+  --color-braj-600: #ea580c;
+  --color-braj-700: #c2410c;
+  --color-braj-800: #9a3412;
+  --color-braj-900: #7c2d12;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--color-braj-50);
+  color: #1f2937;
+  font-family: var(--font-sans);
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-braj-50);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-braj-400);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-braj-600);
+}
