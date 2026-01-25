@@ -11,16 +11,16 @@ import {
   AlertTriangle,
   BadgeCheck,
   Flag,
-  ThumbsUp,
-  ThumbsDown,
   Bell,
   Car,
-  Phone,
   TrendingUp,
   Lock,
 } from "lucide-react";
 
 const ProviderDashboard = () => {
+  // 👇 1. ADD THIS LINE (The Smart Switch)
+  const API_URL = import.meta.env.VITE_API_URL;
+
   const { user, login } = useContext(AuthContext);
 
   const [profile, setProfile] = useState({
@@ -48,13 +48,15 @@ const ProviderDashboard = () => {
       const config = { headers: { Authorization: `Bearer ${user.token}` } };
 
       // Get Complaints
+      // 👇 REPLACED localhost
       axios
-        .get("http://localhost:5000/api/bookings/complaints/my", config)
+        .get(`${API_URL}/api/bookings/complaints/my`, config)
         .then((res) => setComplaints(res.data));
 
       // Get Live Stats & Profile Data
+      // 👇 REPLACED localhost
       axios
-        .get("http://localhost:5000/api/bookings/my-stats", config)
+        .get(`${API_URL}/api/bookings/my-stats`, config)
         .then((res) => {
           setProfile(res.data);
           setRoutes(res.data.availableRoutes || []);
@@ -72,8 +74,9 @@ const ProviderDashboard = () => {
     e.preventDefault();
     try {
       const config = { headers: { Authorization: `Bearer ${user.token}` } };
+      // 👇 REPLACED localhost
       const { data } = await axios.put(
-        "http://localhost:5000/api/bookings/profile",
+        `${API_URL}/api/bookings/profile`,
         formData,
         config
       );
@@ -90,8 +93,9 @@ const ProviderDashboard = () => {
       return alert("Fill all details");
     try {
       const config = { headers: { Authorization: `Bearer ${user.token}` } };
+      // 👇 REPLACED localhost
       const { data } = await axios.post(
-        "http://localhost:5000/api/bookings/routes",
+        `${API_URL}/api/bookings/routes`,
         newRoute,
         config
       );
@@ -105,8 +109,9 @@ const ProviderDashboard = () => {
   const handleDeleteRoute = async (id) => {
     try {
       const config = { headers: { Authorization: `Bearer ${user.token}` } };
+      // 👇 REPLACED localhost
       const { data } = await axios.delete(
-        `http://localhost:5000/api/bookings/routes/${id}`,
+        `${API_URL}/api/bookings/routes/${id}`,
         config
       );
       setRoutes(data);

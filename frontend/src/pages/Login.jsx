@@ -34,6 +34,9 @@ const SLIDES = [
 ];
 
 const Login = () => {
+  // 👇 1. ADD THIS SMART SWITCH
+  const API_URL = import.meta.env.VITE_API_URL;
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -54,13 +57,11 @@ const Login = () => {
     e.preventDefault();
     setLoading(true);
     try {
-      const { data } = await axios.post(
-        "http://localhost:5000/api/auth/login",
-        {
-          email,
-          password,
-        }
-      );
+      // 👇 2. USE THE VARIABLE HERE
+      const { data } = await axios.post(`${API_URL}/api/auth/login`, {
+        email,
+        password,
+      });
       login(data);
 
       // Role Based Redirect

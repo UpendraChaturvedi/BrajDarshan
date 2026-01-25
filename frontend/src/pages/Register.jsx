@@ -16,6 +16,9 @@ import {
 } from "lucide-react";
 
 const Register = () => {
+  // 👇 1. ADD THIS SMART SWITCH
+  const API_URL = import.meta.env.VITE_API_URL;
+
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -32,8 +35,9 @@ const Register = () => {
     e.preventDefault();
     setLoading(true);
     try {
+      // 👇 2. USE THE VARIABLE HERE
       const { data } = await axios.post(
-        "http://localhost:5000/api/auth/register",
+        `${API_URL}/api/auth/register`,
         formData
       );
       login(data);

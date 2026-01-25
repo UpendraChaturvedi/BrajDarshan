@@ -1,8 +1,12 @@
 import React, { useState, useEffect, useRef } from "react";
+import axios from "axios"; // 👈 1. IMPORT AXIOS
 import Navbar from "../components/Navbar";
-import { Bot, Send, Sparkles, MessageSquare, User, Info } from "lucide-react";
+import { Bot, Send, Sparkles, User, Info } from "lucide-react";
 
 const Guide = () => {
+  // 👇 2. ADD SMART URL SWITCH
+  const API_URL = import.meta.env.VITE_API_URL;
+
   const [chatInput, setChatInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
 
@@ -16,61 +20,42 @@ const Guide = () => {
 
   const chatEndRef = useRef(null);
 
-  // Auto-scroll to bottom of chat
+  // Auto-scroll to bottom
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chatHistory, isTyping]);
 
-  // --- AI LOGIC (The Brain) ---
+  // --- AI LOGIC (The Real Brain) ---
   const handleSendMessage = async () => {
     if (!chatInput.trim()) return;
 
-    // 1. Add User Message
+    // 1. Add User Message immediately
     const userMessage = chatInput;
     setChatHistory((prev) => [...prev, { type: "user", text: userMessage }]);
     setChatInput("");
     setIsTyping(true); // Show typing indicator
 
-    // 2. Simulate AI Thinking Delay
-    setTimeout(() => {
-      let reply =
-        "I am still learning about that. Try asking about 'Banke Bihari' or 'Lassi'.";
-      const q = userMessage.toLowerCase();
+    try {
+      // 👇 3. THE REAL API CALL
+      const res = await axios.post(`${API_URL}/api/chat`, {
+        question: userMessage,
+      });
 
-      // --- KNOWLEDGE BASE ---
-      if (q.includes("hi") || q.includes("hello") || q.includes("radhe")) {
-        reply =
-          "Radhe Radhe! Welcome to the holy land. How can I guide you today?";
-      } else if (q.includes("banke bihari")) {
-        reply =
-          "The Banke Bihari Temple is the most famous temple in Vrindavan. \n\n🕒 Timings:\nSummer: 7:45 AM - 12:00 PM & 5:30 PM - 9:30 PM\nWinter: 8:45 AM - 1:00 PM & 4:30 PM - 8:30 PM.";
-      } else if (q.includes("prem mandir")) {
-        reply =
-          "Prem Mandir (Temple of Love) looks spectacular at night with its lighting! \n\n🕒 Timings: 5:30 AM – 12:00 PM and 4:30 PM – 8:30 PM. The musical fountain show starts at 7:00 PM.";
-      } else if (q.includes("iskcon")) {
-        reply =
-          "ISKCON Vrindavan (Krishna Balaram Mandir) is known for its cleanliness and 24-hour Kirtan. \n\n🕒 Samadhi Darshan opens at 4:10 AM. Mangala Aarti is at 4:30 AM.";
-      } else if (
-        q.includes("food") ||
-        q.includes("eat") ||
-        q.includes("restaurant")
-      ) {
-        reply =
-          "Braj is famous for:\n1. 🥛 Lassi & Rabri (Near Banke Bihari)\n2. 🍬 Peda (Mathura is best for this)\n3. 🍛 Chotiwala Restaurant (For proper Thali)\n4. 🥘 Nidhivan Area (Street Food)";
-      } else if (q.includes("yamuna") || q.includes("river")) {
-        reply =
-          "The Yamuna river is sacred. You can take a boat ride at Keshi Ghat. Please do not pollute the river while visiting.";
-      } else if (q.includes("shopping") || q.includes("buy")) {
-        reply =
-          "Loi Bazaar is great for buying clothes, idols, and handicrafts. Be careful of monkeys while carrying bags!";
-      } else if (q.includes("monkey")) {
-        reply =
-          "⚠️ Warning: The monkeys in Vrindavan are notoriously naughty! Keep your spectacles, phone, and food hidden while walking in narrow lanes.";
-      }
-
-      setChatHistory((prev) => [...prev, { type: "ai", text: reply }]);
+      // 4. Add AI Response to Chat
+      setChatHistory((prev) => [...prev, { type: "ai", text: res.data.reply }]);
+    } catch (error) {
+      console.error("AI Error:", error);
+      // Handle Error (e.g. 429 Rate Limit or Network Error)
+      setChatHistory((prev) => [
+        ...prev,
+        {
+          type: "ai",
+          text: "Radhe Radhe! 🙏 The network is a bit crowded right now. Please try again in 30 seconds.",
+        },
+      ]);
+    } finally {
       setIsTyping(false); // Hide typing indicator
-    }, 1500); // 1.5s delay makes it feel real
+    }
   };
 
   return (
@@ -110,7 +95,6 @@ const Guide = () => {
 
           {/* Chat Messages Area */}
           <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] bg-fixed">
-            {/* Timestamp */}
             <div className="text-center">
               <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-3 py-1 rounded-full uppercase tracking-wider">
                 Today
@@ -195,9 +179,9 @@ const Guide = () => {
               />
               <button
                 onClick={handleSendMessage}
-                disabled={!chatInput.trim()}
+                disabled={!chatInput.trim() || isTyping}
                 className={`p-3 rounded-xl transition-all shadow-md flex items-center justify-center ${
-                  chatInput.trim()
+                  chatInput.trim() && !isTyping
                     ? "bg-orange-600 text-white hover:bg-orange-700 hover:scale-105"
                     : "bg-gray-200 text-gray-400 cursor-not-allowed"
                 }`}
