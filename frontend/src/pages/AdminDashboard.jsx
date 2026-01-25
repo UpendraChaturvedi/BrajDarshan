@@ -7,25 +7,33 @@ import {
   XCircle,
   Trash2,
   ThumbsUp,
-  ThumbsDown,
   Flag,
   User,
   Car,
-  BookOpen, // Icon for Guide
-  Languages, // Icon for Skills
+  Bus,
+  Plus,
 } from "lucide-react";
 
 const AdminDashboard = () => {
-  // 👇 THIS IS THE KEY CHANGE
-  // This automatically switches between Localhost and Render
+  // 👇 SMART SWITCH FOR DEPLOYMENT
   const API_URL = import.meta.env.VITE_API_URL;
 
   const { user } = useContext(AuthContext);
-  const [activeTab, setActiveTab] = useState("drivers"); // 'drivers' or 'guides'
+  const [activeTab, setActiveTab] = useState("drivers"); // 'drivers' or 'buses'
 
+  // Data States
   const [providers, setProviders] = useState([]);
-  const [guides, setGuides] = useState([]);
   const [complaints, setComplaints] = useState([]);
+  const [buses, setBuses] = useState([]);
+
+  // Form State for New Bus (UPDATED to use busNumber)
+  const [newBus, setNewBus] = useState({
+    busNumber: "",
+    startPoint: "",
+    endPoint: "",
+    ticketPrice: "",
+    frequency: "",
+  });
 
   // Fetch all data
   const fetchData = async () => {
@@ -36,16 +44,16 @@ const AdminDashboard = () => {
       const provRes = await axios.get(`${API_URL}/api/admin/providers`, config);
       setProviders(provRes.data);
 
-      // 2. Fetch Guides
-      const guideRes = await axios.get(`${API_URL}/api/admin/guides`, config);
-      setGuides(guideRes.data);
-
-      // 3. Fetch Complaints
+      // 2. Fetch Complaints
       const compRes = await axios.get(
         `${API_URL}/api/admin/complaints`,
         config
       );
       setComplaints(compRes.data);
+
+      // 3. Fetch Buses
+      const busRes = await axios.get(`${API_URL}/api/admin/public-bus`);
+      setBuses(busRes.data);
     } catch (err) {
       console.error(err);
     }
@@ -56,8 +64,6 @@ const AdminDashboard = () => {
   }, [user]);
 
   // --- ACTIONS ---
-
-  // Approve Driver
   const handleApproveDriver = async (id) => {
     try {
       await axios.put(
@@ -71,21 +77,6 @@ const AdminDashboard = () => {
     }
   };
 
-  // Approve Guide
-  const handleApproveGuide = async (id) => {
-    try {
-      await axios.put(
-        `${API_URL}/api/admin/approve-guide/${id}`,
-        {},
-        { headers: { Authorization: `Bearer ${user.token}` } }
-      );
-      fetchData();
-    } catch (err) {
-      alert("Action failed");
-    }
-  };
-
-  // Delete Driver
   const handleDeleteUser = async (id) => {
     if (!window.confirm("Delete User?")) return;
     try {
@@ -98,13 +89,32 @@ const AdminDashboard = () => {
     }
   };
 
-  // Delete Guide
-  const handleDeleteGuide = async (id) => {
-    if (!window.confirm("Delete Guide Profile?")) return;
+  // --- BUS ACTIONS ---
+  const handleAddBus = async (e) => {
+    e.preventDefault();
     try {
-      await axios.delete(`${API_URL}/api/admin/guides/${id}`, {
-        headers: { Authorization: `Bearer ${user.token}` },
+      const config = { headers: { Authorization: `Bearer ${user.token}` } };
+      // Sends 'busNumber' to the backend
+      await axios.post(`${API_URL}/api/admin/public-bus`, newBus, config);
+      setNewBus({
+        busNumber: "",
+        startPoint: "",
+        endPoint: "",
+        ticketPrice: "",
+        frequency: "",
       });
+      fetchData();
+      alert("Bus Route Added ✅");
+    } catch (err) {
+      alert("Failed to add bus");
+    }
+  };
+
+  const handleDeleteBus = async (id) => {
+    if (!window.confirm("Remove this bus route?")) return;
+    try {
+      const config = { headers: { Authorization: `Bearer ${user.token}` } };
+      await axios.delete(`${API_URL}/api/admin/public-bus/${id}`, config);
       fetchData();
     } catch (err) {
       alert("Delete failed");
@@ -142,22 +152,22 @@ const AdminDashboard = () => {
               <Car size={16} /> Manage Drivers
             </button>
             <button
-              onClick={() => setActiveTab("guides")}
+              onClick={() => setActiveTab("buses")}
               className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-all ${
-                activeTab === "guides"
-                  ? "bg-white shadow-md text-orange-600"
+                activeTab === "buses"
+                  ? "bg-white shadow-md text-green-600"
                   : "text-gray-500 hover:bg-gray-200"
               }`}
             >
-              <BookOpen size={16} /> Manage Guides
+              <Bus size={16} /> Govt. Buses
             </button>
           </div>
         </div>
 
         <div className="grid lg:grid-cols-2 gap-8">
-          {/* MAIN MANAGEMENT TABLE (SWITCHES BASED ON TAB) */}
+          {/* MAIN CONTENT AREA */}
           <div className="bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden lg:col-span-2">
-            {/* --- VIEW 1: DRIVERS --- */}
+            {/* === DRIVERS TAB === */}
             {activeTab === "drivers" && (
               <>
                 <div className="p-6 border-b bg-gray-50 flex justify-between">
@@ -240,77 +250,112 @@ const AdminDashboard = () => {
               </>
             )}
 
-            {/* --- VIEW 2: GUIDES (✨ NEW) --- */}
-            {activeTab === "guides" && (
+            {/* === BUSES TAB === */}
+            {activeTab === "buses" && (
               <>
-                <div className="p-6 border-b bg-gray-50 flex justify-between">
-                  <h2 className="text-xl font-bold text-gray-700 flex items-center gap-2">
-                    <BookOpen className="text-orange-500" /> Guide Verification
+                <div className="p-6 border-b bg-gray-50">
+                  <h2 className="text-xl font-bold text-gray-700 flex items-center gap-2 mb-4">
+                    <Bus className="text-green-500" /> Manage Government Buses
                   </h2>
-                  <span className="bg-orange-100 text-orange-800 px-3 py-1 rounded-full text-xs font-bold">
-                    {guides.length} Guides
-                  </span>
+
+                  {/* Add Bus Form */}
+                  <form
+                    onSubmit={handleAddBus}
+                    className="flex flex-wrap gap-2 items-end"
+                  >
+                    <div className="flex-1 min-w-[120px]">
+                      <label className="text-xs font-bold text-gray-500">
+                        Bus No.
+                      </label>
+                      <input
+                        className="w-full p-2 border rounded-lg text-sm"
+                        placeholder="e.g. UP-85-1234"
+                        value={newBus.busNumber}
+                        onChange={(e) =>
+                          setNewBus({ ...newBus, busNumber: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="flex-1 min-w-[120px]">
+                      <label className="text-xs font-bold text-gray-500">
+                        Start
+                      </label>
+                      <input
+                        className="w-full p-2 border rounded-lg text-sm"
+                        placeholder="Mathura"
+                        value={newBus.startPoint}
+                        onChange={(e) =>
+                          setNewBus({ ...newBus, startPoint: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="flex-1 min-w-[120px]">
+                      <label className="text-xs font-bold text-gray-500">
+                        End
+                      </label>
+                      <input
+                        className="w-full p-2 border rounded-lg text-sm"
+                        placeholder="Vrindavan"
+                        value={newBus.endPoint}
+                        onChange={(e) =>
+                          setNewBus({ ...newBus, endPoint: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="w-24">
+                      <label className="text-xs font-bold text-gray-500">
+                        Price (₹)
+                      </label>
+                      <input
+                        type="number"
+                        className="w-full p-2 border rounded-lg text-sm"
+                        placeholder="20"
+                        value={newBus.ticketPrice}
+                        onChange={(e) =>
+                          setNewBus({ ...newBus, ticketPrice: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="bg-green-600 text-white p-2 rounded-lg hover:bg-green-700 flex items-center gap-1 text-sm font-bold h-[38px]"
+                    >
+                      <Plus size={16} /> Add Bus
+                    </button>
+                  </form>
                 </div>
+
+                {/* Bus List */}
                 <div className="overflow-x-auto max-h-96">
                   <table className="w-full text-left text-sm">
                     <thead className="bg-gray-50 text-xs uppercase font-bold text-gray-500">
                       <tr>
-                        <th className="p-4">Guide Name</th>
-                        <th className="p-4">Expertise</th>
-                        <th className="p-4">Price/Day</th>
-                        <th className="p-4">Status</th>
+                        <th className="p-4">Bus Info</th>
+                        <th className="p-4">Price</th>
                         <th className="p-4 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-50">
-                      {guides.map((g) => (
-                        <tr key={g._id} className="hover:bg-gray-50">
-                          <td className="p-4 font-bold text-gray-900">
-                            <div className="flex items-center gap-2">
-                              <User size={16} className="text-gray-400" />{" "}
-                              {g.name}
-                            </div>
-                            <div className="text-xs text-gray-400 ml-6">
-                              {g.contact}
-                            </div>
-                          </td>
+                      {buses.map((bus) => (
+                        <tr key={bus._id} className="hover:bg-gray-50">
                           <td className="p-4">
-                            <div className="font-bold text-gray-800 flex items-center gap-2">
-                              <Languages
-                                size={16}
-                                className="text-orange-500"
-                              />{" "}
-                              {g.languages}
-                            </div>
-                            <span className="text-xs bg-gray-100 px-2 py-0.5 rounded text-gray-500 mt-1 inline-block">
-                              {g.experience} Exp.
+                            <span className="font-bold text-gray-900 bg-gray-100 px-2 py-0.5 rounded text-xs mr-2">
+                              {bus.busNumber}
+                            </span>
+                            <span className="text-gray-700 font-medium">
+                              {bus.startPoint} ➝ {bus.endPoint}
                             </span>
                           </td>
-                          <td className="p-4 font-bold text-gray-800">
-                            ₹{g.price}
+                          <td className="p-4 font-bold text-green-700">
+                            ₹{bus.ticketPrice}
                           </td>
-                          <td className="p-4">
-                            {g.isApproved ? (
-                              <span className="text-green-600 font-bold flex gap-1 items-center">
-                                <CheckCircle size={14} /> Approved
-                              </span>
-                            ) : (
-                              <span className="text-yellow-600 font-bold flex gap-1 items-center">
-                                <XCircle size={14} /> Pending
-                              </span>
-                            )}
-                          </td>
-                          <td className="p-4 text-right flex justify-end gap-2">
-                            {!g.isApproved && (
-                              <button
-                                onClick={() => handleApproveGuide(g._id)}
-                                className="bg-green-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-green-700 shadow-sm"
-                              >
-                                Approve
-                              </button>
-                            )}
+                          <td className="p-4 text-right">
                             <button
-                              onClick={() => handleDeleteGuide(g._id)}
+                              onClick={() => handleDeleteBus(bus._id)}
                               className="bg-white border border-gray-200 text-red-500 p-1.5 rounded-lg hover:bg-red-50"
                             >
                               <Trash2 size={16} />
@@ -318,6 +363,16 @@ const AdminDashboard = () => {
                           </td>
                         </tr>
                       ))}
+                      {buses.length === 0 && (
+                        <tr>
+                          <td
+                            colSpan="3"
+                            className="p-8 text-center text-gray-400"
+                          >
+                            No government buses added yet.
+                          </td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>

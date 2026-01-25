@@ -2,7 +2,8 @@ import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import BusRoute from "../models/BusRoute.js";
 import Complaint from "../models/Complaint.js";
-import Booking from "../models/Booking.js"; // ✨ Imported Booking for Cascade Delete
+import Booking from "../models/Booking.js";
+
 
 // 1. Get All Providers
 const getProviders = asyncHandler(async (req, res) => {
@@ -25,9 +26,42 @@ const toggleApproval = asyncHandler(async (req, res) => {
   }
 });
 
-// 3. Add Govt Bus Route
+// --- GUIDE CONTROLLERS ---
+const getGuides = asyncHandler(async (req, res) => {
+  const guides = await Guide.find({});
+  res.json(guides);
+});
+
+const approveGuide = asyncHandler(async (req, res) => {
+  const guide = await Guide.findById(req.params.id);
+  if (guide) {
+    guide.isApproved = true;
+    await guide.save();
+    res.json(guide);
+  } else {
+    res.status(404);
+    throw new Error("Guide not found");
+  }
+});
+
+const deleteGuide = asyncHandler(async (req, res) => {
+  await Guide.deleteOne({ _id: req.params.id });
+  res.json({ message: "Guide deleted" });
+});
+
+// 3. Add Govt Bus Route (UPDATED 🚌)
 const addBusRoute = asyncHandler(async (req, res) => {
-  const route = await BusRoute.create(req.body);
+  // Now extracting busNumber instead of routeNumber
+  const { busNumber, startPoint, endPoint, ticketPrice, frequency } = req.body;
+
+  const route = await BusRoute.create({
+    busNumber,
+    startPoint,
+    endPoint,
+    ticketPrice,
+    frequency,
+  });
+
   res.status(201).json(route);
 });
 
@@ -50,19 +84,14 @@ const getStats = asyncHandler(async (req, res) => {
   res.json({ totalUsers, totalProviders, pendingProviders });
 });
 
-// 6. Delete Provider (✨ CASCADE DELETE FIX)
+// 6. Delete Provider
 const deleteProvider = asyncHandler(async (req, res) => {
   const userId = req.params.id;
   const user = await User.findById(userId);
 
   if (user) {
-    // A. Delete the User
     await User.deleteOne({ _id: userId });
-
-    // B. Delete related Bookings (So visitors don't see broken cards)
     await Booking.deleteMany({ provider: userId });
-
-    // C. Delete related Complaints
     await Complaint.deleteMany({ provider: userId });
 
     res.json({ message: "Provider and all related data removed" });
@@ -95,6 +124,9 @@ const deleteComplaint = asyncHandler(async (req, res) => {
 export {
   getProviders,
   toggleApproval,
+  getGuides,
+  approveGuide,
+  deleteGuide,
   addBusRoute,
   getBusRoutes,
   getStats,

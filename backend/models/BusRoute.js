@@ -2,7 +2,8 @@ import mongoose from "mongoose";
 
 const busRouteSchema = mongoose.Schema(
   {
-    routeNumber: { type: String, required: true },
+    // 👇 Changed routeNumber to busNumber
+    busNumber: { type: String, required: true },
     startPoint: String,
     endPoint: String,
     frequency: String,
