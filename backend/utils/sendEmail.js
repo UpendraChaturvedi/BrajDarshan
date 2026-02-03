@@ -1,9 +1,9 @@
 import nodemailer from "nodemailer";
 import dotenv from "dotenv";
+import PDFDocument from "pdfkit";
 
 dotenv.config();
 
-// 👇 LIVE LINK
 const FRONTEND_LINK = "https://braj-darshan.vercel.app";
 
 const transporter = nodemailer.createTransport({
@@ -15,9 +15,9 @@ const transporter = nodemailer.createTransport({
 });
 
 // ============================================================
-// 1. WELCOME EMAIL (Divine Theme) 🌸
+// 1. WELCOME EMAIL (Standard)
 // ============================================================
-const sendWelcomeEmail = async (email, name, role) => {
+export const sendWelcomeEmail = async (email, name, role) => {
   try {
     const emailContent = `
     <!DOCTYPE html>
@@ -26,175 +26,241 @@ const sendWelcomeEmail = async (email, name, role) => {
     <style>
       body { margin: 0; padding: 0; background-color: #fff7ed; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; }
       .container { width: 100%; max-width: 600px; margin: 40px auto; background-color: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 40px rgba(234, 88, 12, 0.15); border: 1px solid #fed7aa; }
-      
-      /* HERO SECTION */
-      .hero-image { 
-        width: 100%; 
-        height: 320px; 
-        background-image: url('https://images.unsplash.com/photo-1598090216740-eb040d8c3f82?q=80&w=664&auto=format&fit=crop'); 
-        background-size: cover; 
-        background-position: center; 
-        position: relative; 
-      }
-      .hero-overlay { 
-        position: absolute; 
-        top: 0; left: 0; width: 100%; height: 100%; 
-        background: linear-gradient(to bottom, rgba(0,0,0,0.2), rgba(0,0,0,0.7)); 
-      }
-      .hero-text { 
-        position: absolute; 
-        bottom: 40px; 
-        width: 100%; 
-        text-align: center; 
-        color: white; 
-        text-shadow: 0 2px 10px rgba(0,0,0,0.5);
-      }
-      .hero-title { 
-        font-family: 'Georgia', serif; 
-        font-size: 38px; 
-        margin: 0; 
-        letter-spacing: 1px;
-      }
-      .hero-subtitle { 
-        font-size: 14px; 
-        letter-spacing: 3px; 
-        text-transform: uppercase; 
-        color: #fed7aa; 
-        margin-top: 8px; 
-        font-weight: 600; 
-      }
-
-      /* ACCENT BAR */
-      .accent-bar { height: 6px; background: linear-gradient(90deg, #f59e0b, #ea580c, #dc2626); width: 100%; }
-
-      /* CONTENT */
-      .content { padding: 50px 40px; text-align: center; color: #4b5563; }
-      .icon-circle {
-        width: 70px; height: 70px; margin: 0 auto 25px;
-        background-color: #fff7ed; border-radius: 50%;
-        display: flex; align-items: center; justify-content: center;
-        border: 2px solid #fdba74; font-size: 32px; line-height: 70px;
-      }
-      .welcome-header { font-family: 'Georgia', serif; font-size: 28px; color: #9a3412; margin: 0 0 15px; }
-      .welcome-text { font-size: 16px; line-height: 1.8; color: #57534e; margin-bottom: 30px; }
-      
-      /* ROLE BADGE */
-      .role-badge { 
-        display: inline-block; 
-        background: linear-gradient(to right, #fff7ed, #ffedd5); 
-        border: 1px solid #fdba74; 
-        padding: 12px 30px; 
-        border-radius: 50px; 
-        color: #c2410c; 
-        font-weight: bold; 
-        font-size: 14px; 
-        margin-bottom: 35px;
-        letter-spacing: 1px;
-      }
-
-      /* CTA BUTTON */
-      .cta-button { 
-        background: linear-gradient(135deg, #ea580c 0%, #c2410c 100%); 
-        color: white; 
-        padding: 18px 45px; 
-        text-decoration: none; 
-        border-radius: 50px; 
-        font-weight: bold; 
-        font-size: 16px; 
-        display: inline-block; 
-        box-shadow: 0 10px 20px rgba(234, 88, 12, 0.3); 
-        transition: all 0.3s ease; 
-      }
-      
-      /* FEATURES */
-      .features-grid { 
-        display: table; width: 100%; margin-top: 50px; 
-        background-color: #fafaf9; border-radius: 12px; padding: 20px 0;
-      }
-      .feature-item { display: table-cell; width: 33%; text-align: center; vertical-align: middle; }
-      .feature-emoji { font-size: 24px; display: block; margin-bottom: 8px; }
-      .feature-text { font-size: 11px; font-weight: 800; color: #78716c; text-transform: uppercase; letter-spacing: 1px; }
-
-      /* FOOTER */
-      .footer { background-color: #292524; padding: 40px 20px; text-align: center; color: #a8a29e; font-size: 12px; }
-      .footer-logo { font-family: 'Georgia', serif; font-size: 20px; color: #fbbf24; margin-bottom: 10px; }
-      .social-links { margin-top: 15px; }
-      .social-links span { margin: 0 10px; font-size: 16px; opacity: 0.7; }
+      .hero-image { width: 100%; height: 250px; background-image: url('https://images.unsplash.com/photo-1598090216740-eb040d8c3f82?q=80&w=664&auto=format&fit=crop'); background-size: cover; background-position: center; position: relative; }
+      .hero-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(to bottom, rgba(0,0,0,0.2), rgba(0,0,0,0.6)); }
+      .content { padding: 40px; text-align: center; color: #4b5563; }
+      .welcome-header { font-family: 'Georgia', serif; font-size: 28px; color: #ea580c; margin-bottom: 10px; }
+      .role-badge { display: inline-block; background-color: #fff7ed; border: 1px solid #fdba74; padding: 8px 20px; border-radius: 20px; color: #c2410c; font-weight: bold; font-size: 12px; margin-bottom: 25px; letter-spacing: 1px; }
+      .cta-button { background-color: #ea580c; color: white; padding: 15px 40px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block; box-shadow: 0 4px 10px rgba(234, 88, 12, 0.3); }
+      .footer { background-color: #292524; padding: 30px; text-align: center; color: #a8a29e; font-size: 12px; }
     </style>
     </head>
     <body>
       <div class="container">
-        <div class="hero-image">
-          <div class="hero-overlay"></div>
-          <div class="hero-text">
-            <h1 class="hero-title">Radhe Radhe, ${name}</h1>
-            <p class="hero-subtitle">Welcome to the Divine Land</p>
-          </div>
-        </div>
-        
-        <div class="accent-bar"></div>
-
+        <div class="hero-image"><div class="hero-overlay"></div></div>
         <div class="content">
-          <div class="icon-circle">🪔</div>
-          
-          <h2 class="welcome-header">Your Spiritual Journey Begins</h2>
-          
-          <p class="welcome-text">
-            Namaste! We are deeply honored to welcome you to <strong>Braj Darshan</strong>. 
-            You have joined a sacred community dedicated to preserving the heritage 
-            and experiencing the bliss of Lord Krishna's eternal abode.
-          </p>
-
-          <div class="role-badge">
-            YOU ARE JOINING AS: ${role.toUpperCase()}
-          </div>
-          
+          <h2 class="welcome-header">Radhe Radhe, ${name}!</h2>
+          <p>Welcome to <strong>Braj Darshan</strong>. Your spiritual journey begins now.</p>
+          <div class="role-badge">ROLE: ${role.toUpperCase()}</div>
           <br/>
-
-          <a href="${FRONTEND_LINK}/login" class="cta-button">
-            Begin Your Yatra →
-          </a>
-
-          <div class="features-grid">
-            <div class="feature-item">
-              <span class="feature-emoji">🗺️</span>
-              <span class="feature-text">Plan Trips</span>
-            </div>
-            <div class="feature-item" style="border-left: 1px solid #e7e5e4; border-right: 1px solid #e7e5e4;">
-              <span class="feature-emoji">🚌</span>
-              <span class="feature-text">Book Sewa</span>
-            </div>
-            <div class="feature-item">
-              <span class="feature-emoji">🕉️</span>
-              <span class="feature-text">Live Darshan</span>
-            </div>
-          </div>
+          <a href="${FRONTEND_LINK}/login" class="cta-button">Start Yatra</a>
         </div>
-
         <div class="footer">
-          <div class="footer-logo">Braj Darshan</div>
-          <p>Connecting Devotees to Divinity</p>
-          <div style="margin-top: 20px; border-top: 1px solid #44403c; padding-top: 20px; color: #78716c;">
-            &copy; 2025 Braj Darshan. All rights reserved.<br>
-            Vrindavan, Mathura, Uttar Pradesh, India
-          </div>
+          &copy; 2025 Braj Darshan. Vrindavan, India.
         </div>
       </div>
     </body>
     </html>
     `;
 
-    const mailOptions = {
+    await transporter.sendMail({
       from: `"Braj Darshan Team" <${process.env.EMAIL_USER}>`,
       to: email,
-      subject: `🌸 Radhe Radhe ${name}! Welcome to Braj Darshan`,
+      subject: `🌸 Welcome to Braj Darshan, ${name}!`,
       html: emailContent,
-    };
-
-    await transporter.sendMail(mailOptions);
+    });
     console.log(`📧 Welcome email sent to ${email}`);
   } catch (error) {
     console.error("❌ Email sending failed:", error);
+  }
+};
+
+// ============================================================
+// 2. 🎫 BOOKING RECEIPT (FIXED & BEAUTIFUL)
+// ============================================================
+export const sendBookingConfirmation = async (email, name, bookingDetails) => {
+  try {
+    const doc = new PDFDocument({ size: "A4", margin: 0 });
+    let buffers = [];
+    doc.on("data", buffers.push.bind(buffers));
+
+    // --- COLORS & FONTS ---
+    const orange = "#ea580c";
+    const dark = "#111827";
+    const gray = "#6b7280";
+    const lightGray = "#f3f4f6";
+
+    // ================= HEADER =================
+    doc.rect(0, 0, 595, 160).fill(orange);
+
+    // VECTOR GRAPHIC: Decorative Circle (Replaces broken emoji)
+    // Centers drawing at X=297.5 (Middle of A4)
+    doc.save(); // Save context
+    doc.translate(297.5, 60);
+    doc.circle(0, 0, 25).lineWidth(2).strokeColor("#fbbf24").stroke(); // Outer ring
+    doc.circle(0, 0, 18).lineWidth(1).strokeColor("#ffffff").stroke(); // Inner ring
+    doc.restore(); // Restore context
+
+    // Title & Subtitle (Perfectly Centered)
+    doc
+      .fillColor("#ffffff")
+      .font("Helvetica-Bold")
+      .fontSize(26)
+      .text("BRAJ DARSHAN", 0, 95, { align: "center", width: 595 });
+
+    doc
+      .font("Helvetica")
+      .fontSize(10)
+      .opacity(0.9)
+      .text("OFFICIAL YATRA RECEIPT", 0, 130, {
+        align: "center",
+        width: 595,
+        letterSpacing: 2,
+      });
+
+    // ================= GREETING =================
+    doc.moveDown(4); // Move cursor down
+
+    doc
+      .fillColor(dark)
+      .opacity(1)
+      .font("Helvetica-Bold")
+      .fontSize(18)
+      .text(`Radhe Radhe, ${name}`, 0, doc.y, { align: "center", width: 595 });
+
+    doc.moveDown(0.5);
+    doc
+      .font("Helvetica")
+      .fontSize(10)
+      .fillColor(gray)
+      .text(
+        "Your booking has been confirmed. Have a safe and divine journey.",
+        0,
+        doc.y,
+        { align: "center", width: 595 }
+      );
+
+    // ================= RECEIPT CARD =================
+    doc.moveDown(2);
+    const cardX = 75; // Left margin of card
+    const cardWidth = 445; // Width of card
+    let yPos = doc.y;
+
+    // Card Header (Booking ID)
+    doc.roundedRect(cardX, yPos, cardWidth, 40, 5).fill(dark);
+    doc
+      .fillColor("#ffffff")
+      .font("Helvetica-Bold")
+      .fontSize(11)
+      .text("BOOKING ID", cardX + 20, yPos + 14);
+    doc.text(
+      `#${bookingDetails.bookingId.toString().slice(-6).toUpperCase()}`,
+      cardX,
+      yPos + 14,
+      { align: "right", width: cardWidth - 20 }
+    );
+
+    // Card Body Background
+    yPos += 40;
+    doc.rect(cardX, yPos, cardWidth, 240).fill("#ffffff");
+    doc
+      .rect(cardX, yPos, cardWidth, 240)
+      .strokeColor(lightGray)
+      .lineWidth(1)
+      .stroke();
+
+    // --- ROW GENERATOR FUNCTION ---
+    const drawRow = (label, value, y) => {
+      doc
+        .font("Helvetica")
+        .fontSize(10)
+        .fillColor(gray)
+        .text(label, cardX + 20, y);
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(11)
+        .fillColor(dark)
+        .text(value, cardX, y, { align: "right", width: cardWidth - 20 });
+
+      // Dotted Line Separator
+      doc
+        .moveTo(cardX + 20, y + 20)
+        .lineTo(cardX + cardWidth - 20, y + 20)
+        .dash(3, { space: 3 })
+        .strokeColor(lightGray)
+        .stroke()
+        .undash(); // Reset dash
+    };
+
+    let contentY = yPos + 25;
+    drawRow("Pickup Location", bookingDetails.source, contentY);
+    contentY += 40;
+    drawRow("Drop Location", bookingDetails.destination, contentY);
+    contentY += 40;
+    drawRow("Date of Journey", bookingDetails.date.split("T")[0], contentY);
+    contentY += 40;
+    drawRow("Driver Name", bookingDetails.driverName, contentY);
+    contentY += 40;
+    drawRow("Vehicle Number", bookingDetails.vehicleNo || "N/A", contentY);
+
+    // ================= TOTAL PRICE (Highlighted) =================
+    yPos += 240; // Move below card body
+    doc.roundedRect(cardX, yPos, cardWidth, 60, 5).fill("#fff7ed"); // Light Orange bg
+    doc.rect(cardX, yPos, cardWidth, 60).strokeColor("#fed7aa").stroke();
+
+    doc
+      .fillColor(orange)
+      .font("Helvetica-Bold")
+      .fontSize(12)
+      .text("TOTAL AMOUNT PAID", cardX + 20, yPos + 24);
+
+    doc
+      .fontSize(22)
+      .text(`₹ ${bookingDetails.price}`, cardX, yPos + 18, {
+        align: "right",
+        width: cardWidth - 20,
+      });
+
+    // ================= FOOTER =================
+    const footerY = 780;
+    doc.rect(0, footerY, 595, 62).fill(dark);
+    doc
+      .fillColor("#9ca3af")
+      .fontSize(9)
+      .font("Helvetica")
+      .text("Braj Darshan | Vrindavan, India", 0, footerY + 25, {
+        align: "center",
+        width: 595,
+      });
+
+    doc.end();
+
+    const pdfBuffer = await new Promise((resolve) => {
+      doc.on("end", () => resolve(Buffer.concat(buffers)));
+    });
+
+    // --- SEND EMAIL ---
+    const htmlContent = `
+      <div style="font-family: Arial, sans-serif; padding: 20px; text-align: center;">
+        <h2 style="color: #ea580c;">Yatra Confirmed! ✅</h2>
+        <p>Namaste <strong>${name}</strong>,</p>
+        <p>Your ride with <strong>${bookingDetails.driverName}</strong> is confirmed.</p>
+        <br/>
+        <p>👇 <strong>Download your Official Receipt below</strong> 👇</p>
+      </div>
+    `;
+
+    await transporter.sendMail({
+      from: `"Braj Darshan Accounts" <${process.env.EMAIL_USER}>`,
+      to: email,
+      subject: `✅ Booking Confirmed: #${bookingDetails.bookingId
+        .toString()
+        .slice(-6)}`,
+      html: htmlContent,
+      attachments: [
+        {
+          filename: `Receipt_${bookingDetails.bookingId
+            .toString()
+            .slice(-6)}.pdf`,
+          content: pdfBuffer,
+          contentType: "application/pdf",
+        },
+      ],
+    });
+
+    console.log(`📧 Receipt sent to ${email}`);
+  } catch (error) {
+    console.error("❌ Email Error:", error);
   }
 };
 

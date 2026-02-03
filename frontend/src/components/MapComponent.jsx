@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
   MapContainer,
   TileLayer,
@@ -9,8 +9,9 @@ import {
 } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
+import axios from "axios";
 
-// --- Fix Broken Leaflet Icons ---
+// --- Fix Leaflet Icons ---
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl:
@@ -19,8 +20,8 @@ L.Icon.Default.mergeOptions({
   shadowUrl: "https://unpkg.com/leaflet@1.7.1/dist/images/marker-shadow.png",
 });
 
-// --- Custom Icons ---
-const redIcon = new L.Icon({
+// --- 🔴 CUSTOM ICON: User Location (Red) ---
+const userIcon = new L.Icon({
   iconUrl:
     "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png",
   shadowUrl:
@@ -31,80 +32,165 @@ const redIcon = new L.Icon({
   shadowSize: [41, 41],
 });
 
-// --- HELPER: Auto-Center Map ---
-// This component listens for location changes and moves the camera
+// --- 🔵 CUSTOM ICON: Temples (Blue) ---
+const templeIcon = new L.Icon({
+  iconUrl:
+    "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png",
+  shadowUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png",
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
+});
+
+// --- 🏨 CUSTOM ICON: Hotels (Green) ---
+const hotelIcon = new L.Icon({
+  iconUrl:
+    "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png",
+  shadowUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png",
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
+});
+
+// --- HELPER: Smoothly Recenter Map ---
 const RecenterAutomatically = ({ lat, lng }) => {
   const map = useMap();
   useEffect(() => {
-    map.setView([lat, lng]);
+    if (lat && lng) {
+      map.flyTo([lat, lng], 14, { duration: 1.5 });
+    }
   }, [lat, lng, map]);
   return null;
 };
 
-const MapComponent = ({ userLocation, route, hotels, showHotels }) => {
-  // Default to Mathura if no location provided
-  const center = userLocation
-    ? [userLocation.lat, userLocation.lng]
-    : [27.565, 77.659];
+// --- MAIN COMPONENT ---
+const MapComponent = ({
+  userLocation,
+  viewCenter,
+  route,
+  hotels,
+  showHotels,
+}) => {
+  const [roadPath, setRoadPath] = useState([]);
+
+  // 1. Determine Map Center (Priority: ViewCenter -> UserLocation -> Default Mathura)
+  const centerLat = viewCenter?.lat || userLocation?.lat || 27.565;
+  const centerLng = viewCenter?.lng || userLocation?.lng || 77.659;
+
+  // 2. Fetch OSRM Road Path
+  useEffect(() => {
+    if (!userLocation || !route || route.length === 0) {
+      setRoadPath([]);
+      return;
+    }
+    const fetchRoadRoute = async () => {
+      let coordsString = `${userLocation.lng},${userLocation.lat}`;
+      route.forEach((step) => {
+        coordsString += `;${step.temple.lng},${step.temple.lat}`;
+      });
+
+      try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${coordsString}?overview=full&geometries=geojson`;
+        const res = await axios.get(url);
+        if (res.data.routes && res.data.routes.length > 0) {
+          const coords = res.data.routes[0].geometry.coordinates.map((c) => [
+            c[1],
+            c[0],
+          ]);
+          setRoadPath(coords);
+        }
+      } catch (error) {
+        console.error("OSRM Route Error:", error);
+        // Fallback: Straight lines
+        const straightPath = [
+          [userLocation.lat, userLocation.lng],
+          ...route.map((r) => [r.temple.lat, r.temple.lng]),
+        ];
+        setRoadPath(straightPath);
+      }
+    };
+    fetchRoadRoute();
+  }, [route, userLocation]);
 
   return (
-    <div className="h-full w-full rounded-2xl overflow-hidden z-0 relative">
+    <div className="h-full w-full rounded-2xl overflow-hidden z-0 relative shadow-inner bg-gray-100">
       <MapContainer
-        center={center}
-        zoom={14}
-        scrollWheelZoom={true}
+        center={[centerLat, centerLng]}
+        zoom={13}
         className="h-full w-full"
       >
         <TileLayer
-          attribution="&copy; OpenStreetMap"
+          attribution="&copy; OpenStreetMap contributors"
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
-        {/* 1. Recenter Map when user moves */}
-        <RecenterAutomatically lat={center[0]} lng={center[1]} />
+        {/* 1. Recenter Logic */}
+        <RecenterAutomatically lat={centerLat} lng={centerLng} />
 
-        {/* 2. User Marker (Red) */}
-        <Marker position={center} icon={redIcon}>
-          <Popup>
-            <b>You are here!</b>
-          </Popup>
-        </Marker>
+        {/* 2. 🔴 USER PIN (Only renders if we have GPS) */}
+        {userLocation && (
+          <Marker
+            position={[userLocation.lat, userLocation.lng]}
+            icon={userIcon}
+          >
+            <Popup className="font-sans">
+              <div className="text-center">
+                <b className="text-red-600 text-sm">You are here</b>
+                <br />
+                <span className="text-xs text-gray-500">Live GPS</span>
+              </div>
+            </Popup>
+          </Marker>
+        )}
 
-        {/* 3. Route Markers (Blue) */}
+        {/* 3. 🔵 TEMPLE MARKERS */}
         {route &&
           route.map((step, i) => (
-            <Marker key={i} position={[step.temple.lat, step.temple.lng]}>
+            <Marker
+              key={i}
+              position={[step.temple.lat, step.temple.lng]}
+              icon={templeIcon}
+            >
               <Popup>
-                <b>
-                  {i + 1}. {step.temple.name}
-                </b>
-                <br />
-                Stop {i + 1}
+                <div className="text-center">
+                  <b className="text-blue-700">{step.temple.name}</b>
+                  <br />
+                  <span className="text-xs font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full mt-1 inline-block">
+                    Stop {i + 1}
+                  </span>
+                </div>
               </Popup>
             </Marker>
           ))}
 
-        {/* 4. Hotels Markers (Green) */}
+        {/* 4. 🏨 HOTEL MARKERS */}
         {showHotels &&
           hotels &&
           hotels.map((h) => (
-            <Marker key={h.id} position={[h.lat, h.lng]}>
+            <Marker key={h.id} position={[h.lat, h.lng]} icon={hotelIcon}>
               <Popup>
                 <b>{h.name}</b>
-                <br />₹{h.price}
+                <br />
+                <span className="text-green-600 font-bold">₹{h.price}</span>
               </Popup>
             </Marker>
           ))}
 
-        {/* 5. Draw the Path Line */}
-        {route && (
+        {/* 5. 🛣️ ROAD PATH */}
+        {roadPath.length > 0 && (
           <Polyline
-            positions={[
-              center,
-              ...route.map((r) => [r.temple.lat, r.temple.lng]),
-            ]}
-            color="blue"
-            dashArray="10, 10"
+            positions={roadPath}
+            pathOptions={{
+              color: "#4f46e5",
+              weight: 6,
+              opacity: 0.8,
+              lineCap: "round",
+              lineJoin: "round",
+            }}
           />
         )}
       </MapContainer>
