@@ -4,6 +4,8 @@ import Booking from "../models/Booking.js";
 import User from "../models/User.js";
 import Complaint from "../models/Complaint.js";
 import { protect } from "../middleware/authMiddleware.js";
+// 👇 IMPORT THE EMAIL FUNCTION
+import { sendBookingConfirmation } from "../utils/sendEmail.js";
 
 const router = express.Router();
 
@@ -123,19 +125,14 @@ router.get(
 );
 
 // ✨ 7. Update Profile (SECURE VERSION)
-// Only allows updating Vehicle details if NOT approved yet.
 router.put(
   "/profile",
   protect,
   asyncHandler(async (req, res) => {
     const user = await User.findById(req.user._id);
     if (user) {
-      // Phone is always editable
       user.phone = req.body.phone || user.phone;
 
-      // ✨ SECURITY LOCK:
-      // If Approved -> CANNOT change vehicle details
-      // If Not Approved -> CAN edit details (to fix mistakes)
       if (!user.isApproved) {
         user.vehicleNumber = req.body.vehicleNumber || user.vehicleNumber;
         user.serviceType = req.body.serviceType || user.serviceType;
@@ -143,7 +140,6 @@ router.put(
 
       const updatedUser = await user.save();
 
-      // Return updated user + token
       res.json({
         ...updatedUser._doc,
         token: req.headers.authorization.split(" ")[1],
@@ -155,17 +151,51 @@ router.put(
   })
 );
 
-// 8. Book Driver
+// ============================================================
+// 8. BOOK DRIVER (UPDATED WITH PDF EMAIL 📧)
+// ============================================================
 router.post(
   "/",
   protect,
   asyncHandler(async (req, res) => {
-    const { providerId } = req.body;
+    // 1. Get Details from Frontend
+    const { providerId, amount, source, destination, date } = req.body;
+
+    // 2. Create Booking
     const booking = await Booking.create({
       visitor: req.user._id,
       provider: providerId,
+      amount: amount || 500, // Save amount if passed, else default
+      source: source || "Current Location",
+      destination: destination || "Vrindavan Tour",
+      date: date || new Date().toISOString(),
     });
-    res.status(201).json(booking);
+
+    // 3. Fetch Driver Details (Name & Vehicle) for the PDF
+    const driver = await User.findById(providerId);
+
+    if (booking && driver) {
+      // ✨ 4. Send Beautiful PDF Receipt
+      sendBookingConfirmation(
+        req.user.email, // Visitor Email
+        req.user.name, // Visitor Name
+        {
+          bookingId: booking._id,
+          driverName: driver.name,
+          vehicleNo: driver.vehicleNumber || "UP-85-XXXX",
+          price: amount || 500,
+          source: source || "Current Location",
+          destination: destination || "Vrindavan Tour",
+          date: date || new Date().toISOString(),
+          time: new Date().toLocaleTimeString(),
+        }
+      );
+
+      res.status(201).json(booking);
+    } else {
+      res.status(400);
+      throw new Error("Invalid booking data");
+    }
   })
 );
 
