@@ -89,8 +89,8 @@ const Planner = () => {
     providerId: null,
     providerName: "",
     price: 500,
-    source: "",       // Added
-    destination: "",  // Added
+    source: "", // Added
+    destination: "", // Added
   });
 
   // Scroll to bottom of chat
@@ -339,7 +339,6 @@ const Planner = () => {
         <div className="grid lg:grid-cols-12 gap-8">
           {/* LEFT CONTENT COLUMN */}
           <div className="lg:col-span-4 space-y-6">
-            
             {/* 1. PLANNER TAB */}
             {activeTab === "planner" && (
               <div className="bg-white p-6 rounded-3xl shadow-xl border border-gray-100">
@@ -479,13 +478,21 @@ const Planner = () => {
                           <div className="flex flex-col items-end gap-2">
                             <div className="flex items-center gap-1 bg-gray-50 p-1 rounded-lg border border-gray-100">
                               <button
-                                onClick={() => openReviewModal(p._id, p.name, "satisfied")}
+                                onClick={() =>
+                                  openReviewModal(p._id, p.name, "satisfied")
+                                }
                                 className="text-green-700 px-2 py-1 text-xs font-bold flex gap-1 items-center hover:bg-green-100 rounded transition cursor-pointer"
                               >
                                 <ThumbsUp size={12} /> {p.likes}
                               </button>
                               <button
-                                onClick={() => openReviewModal(p._id, p.name, "not_satisfied")}
+                                onClick={() =>
+                                  openReviewModal(
+                                    p._id,
+                                    p.name,
+                                    "not_satisfied"
+                                  )
+                                }
                                 className="text-red-600 px-2 py-1 text-xs font-bold flex gap-1 items-center hover:bg-red-100 rounded transition cursor-pointer"
                               >
                                 <ThumbsDown size={12} /> {p.dislikes}
@@ -744,3 +751,164 @@ const Planner = () => {
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md p-4 animate-fade-in">
             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden transform transition-all scale-100 border border-gray-100">
               <div className="bg-gray-50 p-5 border-b border-gray-100 flex justify-between items-center">
+                <h3 className="font-bold text-lg text-gray-800 flex items-center gap-2">
+                  <CheckCircle className="text-orange-500" size={20} /> Confirm
+                  Booking
+                </h3>
+                <button
+                  onClick={() =>
+                    setBookingModal({ ...bookingModal, isOpen: false })
+                  }
+                  className="text-gray-400 hover:text-gray-600 bg-gray-200 rounded-full p-1"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="p-6 text-center space-y-4">
+                <p className="text-gray-500 text-sm">
+                  Booking with{" "}
+                  <span className="font-bold text-gray-900">
+                    {bookingModal.providerName}
+                  </span>
+                </p>
+
+                {/* 📝 EDITABLE LOCATIONS */}
+                <div className="text-left space-y-3">
+                  <div>
+                    <label className="text-xs font-bold text-gray-500 uppercase">
+                      Pickup Location
+                    </label>
+                    <input
+                      className="w-full border border-gray-300 rounded-lg p-2 text-sm focus:outline-none focus:border-orange-500"
+                      value={bookingModal.source}
+                      onChange={(e) =>
+                        setBookingModal({
+                          ...bookingModal,
+                          source: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-500 uppercase">
+                      Drop Location
+                    </label>
+                    <input
+                      className="w-full border border-gray-300 rounded-lg p-2 text-sm focus:outline-none focus:border-orange-500"
+                      value={bookingModal.destination}
+                      onChange={(e) =>
+                        setBookingModal({
+                          ...bookingModal,
+                          destination: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="bg-orange-50 border border-orange-100 rounded-xl p-4">
+                  <p className="text-xs font-bold text-orange-500 uppercase tracking-wide">
+                    Total Amount
+                  </p>
+                  <p className="text-3xl font-extrabold text-orange-700 mt-1">
+                    ₹{bookingModal.price}
+                  </p>
+                </div>
+
+                <button
+                  onClick={handleConfirmBooking}
+                  className="w-full py-4 rounded-xl font-bold flex items-center justify-center gap-3 bg-green-600 text-white shadow-lg hover:bg-green-700 transition"
+                >
+                  <CheckCircle size={20} /> Confirm Booking
+                </button>
+                <p className="text-[10px] text-gray-400">
+                  * Payment to be made directly to the provider.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* --- REVIEW MODAL --- */}
+        {reviewModal.isOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md p-4 animate-fade-in">
+            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden transform transition-all scale-100 border border-gray-100">
+              <div className="bg-gray-50 p-5 border-b border-gray-100 flex justify-between items-center">
+                <h3 className="font-bold text-lg text-gray-800 flex items-center gap-2">
+                  <Star className="text-yellow-400 fill-yellow-400" size={20} />{" "}
+                  Rate Driver
+                </h3>
+                <button
+                  onClick={() =>
+                    setReviewModal({ ...reviewModal, isOpen: false })
+                  }
+                  className="text-gray-400 hover:text-gray-600 bg-gray-200 rounded-full p-1"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="p-6">
+                <p className="text-center text-gray-500 mb-6 text-sm">
+                  How was your experience with <br />
+                  <span className="font-bold text-gray-900 text-lg">
+                    {reviewModal.driverName}
+                  </span>
+                  ?
+                </p>
+                <div className="flex gap-3 justify-center mb-6">
+                  <button
+                    onClick={() =>
+                      setReviewModal({
+                        ...reviewModal,
+                        ratingType: "satisfied",
+                      })
+                    }
+                    className={`flex-1 py-4 rounded-xl font-bold flex flex-col items-center gap-2 transition-all border-2 ${
+                      reviewModal.ratingType === "satisfied"
+                        ? "border-green-500 bg-green-50 text-green-700"
+                        : "border-gray-100 text-gray-400"
+                    }`}
+                  >
+                    <ThumbsUp size={28} /> Satisfied
+                  </button>
+                  <button
+                    onClick={() =>
+                      setReviewModal({
+                        ...reviewModal,
+                        ratingType: "not_satisfied",
+                      })
+                    }
+                    className={`flex-1 py-4 rounded-xl font-bold flex flex-col items-center gap-2 transition-all border-2 ${
+                      reviewModal.ratingType === "not_satisfied"
+                        ? "border-red-500 bg-red-50 text-red-700"
+                        : "border-gray-100 text-gray-400"
+                    }`}
+                  >
+                    <ThumbsDown size={28} /> Not Satisfied
+                  </button>
+                </div>
+                <textarea
+                  className="w-full p-4 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-black text-sm"
+                  rows="3"
+                  placeholder="Comments..."
+                  value={reviewComment}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                />
+                <button
+                  onClick={handleSubmitReview}
+                  className="w-full bg-black text-white py-4 mt-4 rounded-xl font-bold hover:bg-gray-800 transition shadow-lg"
+                >
+                  Submit Review
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+};
+
+export default Planner;
+// this is for visitors page
