@@ -3,6 +3,8 @@ import axios from "axios";
 import MapComponent from "../components/MapComponent";
 import Navbar from "../components/Navbar";
 import AuthContext from "../context/AuthContext";
+// 👇 IMPORT THE NEW TRACKING COMPONENT
+import TrackProvider from "../components/TrackProvider";
 import {
   Navigation,
   Bus,
@@ -24,11 +26,18 @@ import {
   Sparkles,
   Info,
   Trash2,
+  Navigation2,
+  Calendar,
+  Clock,
+  Ticket,
+  ChevronRight,
+  ShieldCheck,
+  AlertTriangle,
 } from "lucide-react";
 
 // --- HELPER: Haversine Formula for Exact Distance ---
 const getDistanceFromLatLonInKm = (lat1, lon1, lat2, lon2) => {
-  const R = 6371; // Radius of the earth in km
+  const R = 6371;
   const dLat = deg2rad(lat2 - lat1);
   const dLon = deg2rad(lon2 - lon1);
   const a =
@@ -38,17 +47,13 @@ const getDistanceFromLatLonInKm = (lat1, lon1, lat2, lon2) => {
       Math.sin(dLon / 2) *
       Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  const d = R * c; // Distance in km
-  return d.toFixed(1); // Return 1 decimal place
+  return (R * c).toFixed(1);
 };
 
-const deg2rad = (deg) => {
-  return deg * (Math.PI / 180);
-};
+const deg2rad = (deg) => deg * (Math.PI / 180);
 
 const Planner = () => {
   const API_URL = import.meta.env.VITE_API_URL;
-
   const { user } = useContext(AuthContext);
   const [activeTab, setActiveTab] = useState("planner");
   const [loading, setLoading] = useState(false);
@@ -58,7 +63,7 @@ const Planner = () => {
   const [location, setLocation] = useState(null);
   const [focusedLocation, setFocusedLocation] = useState(null);
 
-  // Data States
+  // Data States (Initialized as empty arrays to prevent crashes)
   const [providers, setProviders] = useState([]);
   const [govtBuses, setGovtBuses] = useState([]);
   const [myBookings, setMyBookings] = useState([]);
@@ -83,22 +88,26 @@ const Planner = () => {
   });
   const [reviewComment, setReviewComment] = useState("");
 
-  // ✨ UPDATED BOOKING STATE (With Source/Dest)
   const [bookingModal, setBookingModal] = useState({
     isOpen: false,
     providerId: null,
     providerName: "",
     price: 500,
-    source: "", // Added
-    destination: "", // Added
+    source: "",
+    destination: "",
   });
 
-  // Scroll to bottom of chat
+  // ✨ TRACKING MODAL
+  const [trackingModal, setTrackingModal] = useState({
+    isOpen: false,
+    bookingId: null,
+    driverName: "",
+  });
+
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chatHistory, isTyping]);
 
-  // 1. Get Real GPS Location
   useEffect(() => {
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -108,11 +117,11 @@ const Planner = () => {
             lng: pos.coords.longitude,
           };
           setLocation(newLoc);
-          setFocusedLocation(newLoc); // Center map on user initially
+          setFocusedLocation(newLoc);
         },
         (err) => {
           console.error("GPS Error:", err);
-          // Fallback to Mathura if GPS denied
+          // Fallback to Mathura
           const fallbackLoc = { lat: 27.565, lng: 77.6593 };
           setLocation(fallbackLoc);
           setFocusedLocation(fallbackLoc);
@@ -122,42 +131,51 @@ const Planner = () => {
   }, []);
 
   useEffect(() => {
-    if (activeTab === "transport") fetchTransportData();
-  }, [activeTab, user.token]);
+    if (activeTab === "transport" && user?.token) fetchTransportData();
+  }, [activeTab, user]);
 
-  const fetchTransportData = () => {
+  const fetchTransportData = async () => {
     const config = { headers: { Authorization: `Bearer ${user.token}` } };
 
-    axios
-      .get(`${API_URL}/api/bookings/drivers`, config)
-      .then((res) => setProviders(res.data));
-
-    axios
-      .get(`${API_URL}/api/bookings/my`, config)
-      .then((res) => setMyBookings(res.data));
-
-    axios
-      .get(`${API_URL}/api/admin/public-bus`)
-      .then((res) => setGovtBuses(res.data));
-  };
-
-  // --- GENERATE & SORT ROUTE ---
-  const handleGenerate = async () => {
-    if (!location) {
-      alert("⚠️ Waiting for location... Please allow GPS access.");
-      return;
+    // 👇 SAFE DATA FETCHING (Prevents Crashing)
+    try {
+      const driversRes = await axios.get(
+        `${API_URL}/api/bookings/drivers`,
+        config
+      );
+      setProviders(driversRes.data || []);
+    } catch (e) {
+      console.error("Drivers Fetch Error", e);
+      setProviders([]);
     }
 
+    try {
+      const bookingsRes = await axios.get(`${API_URL}/api/bookings/my`, config);
+      setMyBookings(bookingsRes.data || []);
+    } catch (e) {
+      console.error("Bookings Fetch Error", e);
+      setMyBookings([]);
+    }
+
+    try {
+      const busRes = await axios.get(`${API_URL}/api/admin/public-bus`);
+      setGovtBuses(busRes.data || []);
+    } catch (e) {
+      console.error("Bus Fetch Error", e);
+      setGovtBuses([]);
+    }
+  };
+
+  const handleGenerate = async () => {
+    if (!location)
+      return alert("⚠️ Waiting for location... Please allow GPS access.");
     setLoading(true);
     try {
       const res = await axios.post(`${API_URL}/api/plan/generate`, {
         userLat: location.lat,
         userLng: location.lng,
       });
-
       let fetchedPlan = res.data;
-
-      // RE-CALCULATE & SORT on Frontend for precision
       if (fetchedPlan && fetchedPlan.route) {
         const sortedRoute = fetchedPlan.route
           .map((step) => {
@@ -169,11 +187,9 @@ const Planner = () => {
             );
             return { ...step, distance: parseFloat(dist) };
           })
-          .sort((a, b) => a.distance - b.distance); // Sort Nearest First
-
+          .sort((a, b) => a.distance - b.distance);
         fetchedPlan.route = sortedRoute;
       }
-
       setPlan(fetchedPlan);
     } catch (err) {
       alert("Planning failed. Try again.");
@@ -181,23 +197,18 @@ const Planner = () => {
     setLoading(false);
   };
 
-  // --- CLICK TO FOCUS MAP ---
   const handleTempleClick = (lat, lng) => {
     setFocusedLocation({ lat, lng });
-    if (window.innerWidth < 1024) {
+    if (window.innerWidth < 1024)
       window.scrollTo({ top: 0, behavior: "smooth" });
-    }
   };
 
-  // --- AI LOGIC ---
   const handleSendMessage = async (textOverride = null) => {
     const textToSend = textOverride || chatInput;
     if (!textToSend.trim()) return;
-
     setChatHistory((prev) => [...prev, { type: "user", text: textToSend }]);
     setChatInput("");
     setIsTyping(true);
-
     try {
       const config = { headers: { Authorization: `Bearer ${user.token}` } };
       const { data } = await axios.post(
@@ -209,29 +220,22 @@ const Planner = () => {
     } catch (error) {
       setChatHistory((prev) => [
         ...prev,
-        {
-          type: "ai",
-          text: "⚠️ I am having trouble connecting to the network. Please try again.",
-        },
+        { type: "ai", text: "⚠️ Network error. Please try again." },
       ]);
     } finally {
       setIsTyping(false);
     }
   };
 
-  // --- BOOKING LOGIC ---
   const openBookingModal = (provider) => {
     let finalPrice = provider.price || 500;
     let defaultSource = "My Current Location";
     let defaultDest = "Vrindavan";
-
-    // If driver has specific routes defined, pick the first one
     if (provider.availableRoutes && provider.availableRoutes.length > 0) {
       finalPrice = provider.availableRoutes[0].price;
       defaultSource = provider.availableRoutes[0].from;
       defaultDest = provider.availableRoutes[0].to;
     }
-
     setBookingModal({
       isOpen: true,
       providerId: provider._id,
@@ -245,14 +249,12 @@ const Planner = () => {
   const handleConfirmBooking = async () => {
     setBookingModal({ ...bookingModal, isOpen: false });
     setLoading(true);
-
     try {
       await axios.post(
         `${API_URL}/api/bookings`,
         {
           providerId: bookingModal.providerId,
           amount: bookingModal.price,
-          // Sending dynamic source/dest
           source: bookingModal.source,
           destination: bookingModal.destination,
           date: new Date().toISOString(),
@@ -261,7 +263,6 @@ const Planner = () => {
         },
         { headers: { Authorization: `Bearer ${user.token}` } }
       );
-
       alert("✅ Booking Confirmed! Receipt sent to email.");
       fetchTransportData();
     } catch (err) {
@@ -271,7 +272,19 @@ const Planner = () => {
     }
   };
 
-  // --- REVIEW & REPORT ---
+  const handleDeleteBooking = async (id) => {
+    if (!window.confirm("Are you sure you want to cancel this booking?"))
+      return;
+    try {
+      const config = { headers: { Authorization: `Bearer ${user.token}` } };
+      await axios.delete(`${API_URL}/api/bookings/${id}`, config);
+      alert("🗑️ Booking cancelled successfully.");
+      fetchTransportData();
+    } catch (err) {
+      alert("Failed to cancel booking. Please try again.");
+    }
+  };
+
   const openReviewModal = (driverId, driverName, type = "satisfied") => {
     setReviewModal({ isOpen: true, driverId, driverName, ratingType: type });
     setReviewComment("");
@@ -311,12 +324,12 @@ const Planner = () => {
   return (
     <>
       <Navbar />
-      <div className="pt-24 pb-12 px-4 max-w-7xl mx-auto min-h-screen bg-gray-50 relative">
-        {/* --- TAB SWITCHER --- */}
-        <div className="flex justify-center mb-8">
-          <div className="bg-white p-1.5 rounded-2xl shadow-sm border border-gray-200 flex gap-1">
+      <div className="pt-28 pb-12 px-4 max-w-7xl mx-auto min-h-screen bg-stone-50 relative font-sans">
+        {/* --- FLOATING TAB SWITCHER --- */}
+        <div className="flex justify-center mb-10 sticky top-24 z-30">
+          <div className="bg-white/80 backdrop-blur-md p-1.5 rounded-full shadow-lg border border-stone-200 flex gap-1 overflow-x-auto no-scrollbar">
             {[
-              { id: "planner", icon: Navigation, label: "Itinerary" },
+              { id: "planner", icon: Compass, label: "Itinerary" },
               { id: "transport", icon: Bus, label: "Transport" },
               { id: "hotels", icon: Hotel, label: "Hotels" },
               { id: "guide", icon: Bot, label: "AI Guide" },
@@ -324,68 +337,89 @@ const Planner = () => {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-6 py-3 rounded-xl font-bold flex items-center gap-2 transition-all ${
+                className={`px-6 py-2.5 rounded-full font-bold flex items-center gap-2 transition-all text-sm whitespace-nowrap ${
                   activeTab === tab.id
-                    ? "bg-gray-900 text-white shadow-lg"
-                    : "text-gray-500 hover:bg-gray-100"
+                    ? "bg-amber-500 text-white shadow-md transform scale-105"
+                    : "text-stone-600 hover:bg-stone-100"
                 }`}
               >
-                <tab.icon size={18} /> {tab.label}
+                <tab.icon size={16} /> {tab.label}
               </button>
             ))}
           </div>
         </div>
 
         <div className="grid lg:grid-cols-12 gap-8">
-          {/* LEFT CONTENT COLUMN */}
+          {/* --- LEFT CONTENT COLUMN --- */}
           <div className="lg:col-span-4 space-y-6">
             {/* 1. PLANNER TAB */}
             {activeTab === "planner" && (
-              <div className="bg-white p-6 rounded-3xl shadow-xl border border-gray-100">
-                <h2 className="text-xl font-bold mb-4 flex items-center gap-2 text-gray-800">
-                  <Compass className="text-orange-600" /> Plan Your Yatra
-                </h2>
+              <div className="bg-white p-6 rounded-[2rem] shadow-xl shadow-stone-200/50 border border-white animate-fade-in">
+                <div className="flex items-center gap-3 mb-6">
+                  <div className="p-3 bg-amber-100 rounded-2xl text-amber-600">
+                    <Navigation size={24} />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-bold text-stone-900">
+                      Plan Your Yatra
+                    </h2>
+                    <p className="text-xs text-stone-500">AI Optimized Route</p>
+                  </div>
+                </div>
 
-                <div className="mb-4 text-xs text-gray-500 bg-blue-50 p-2 rounded-lg border border-blue-100 flex gap-2 items-center">
-                  <Info size={14} className="text-blue-500" />
-                  <span>Sorted by nearest to your location.</span>
+                <div className="mb-6 p-4 bg-blue-50 rounded-2xl border border-blue-100 flex gap-3 items-start">
+                  <Info size={18} className="text-blue-600 mt-0.5 shrink-0" />
+                  <p className="text-xs text-blue-700 leading-relaxed">
+                    This route is sorted by distance from your current location
+                    to save time.
+                  </p>
                 </div>
 
                 <button
                   onClick={handleGenerate}
-                  className="w-full bg-orange-600 text-white py-4 rounded-xl font-bold shadow-lg hover:bg-orange-700 transition flex justify-center items-center gap-2"
+                  className="w-full bg-stone-900 text-white py-4 rounded-xl font-bold shadow-lg hover:bg-black hover:shadow-xl transition-all flex justify-center items-center gap-2 group"
                 >
                   {loading ? (
                     <Loader className="animate-spin" />
                   ) : (
-                    "Show Optimized Route ✨"
+                    <>
+                      Generate Route{" "}
+                      <Sparkles
+                        size={18}
+                        className="group-hover:text-amber-400 transition-colors"
+                      />
+                    </>
                   )}
                 </button>
+
                 {plan?.route && (
-                  <div className="mt-6 border-t border-gray-100 pt-6">
-                    <div className="space-y-3 max-h-[450px] overflow-y-auto pr-1 custom-scrollbar">
-                      {plan.route.map((step, i) => (
-                        <div
-                          key={i}
-                          onClick={() =>
-                            handleTempleClick(step.temple.lat, step.temple.lng)
-                          }
-                          className="cursor-pointer group flex gap-3 p-3 bg-gray-50 rounded-2xl border border-gray-100 hover:bg-orange-50 hover:border-orange-200 transition"
-                        >
-                          <div className="bg-white w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shadow-sm text-gray-500 border border-gray-200 group-hover:bg-orange-500 group-hover:text-white transition">
-                            {i + 1}
-                          </div>
-                          <div>
-                            <h4 className="font-bold text-gray-800 group-hover:text-orange-700 transition">
-                              {step.temple.name}
-                            </h4>
-                            <p className="text-xs text-gray-500 mt-1 flex items-center gap-1">
-                              <MapPin size={10} /> {step.distance} km from you
-                            </p>
-                          </div>
+                  <div className="mt-8 space-y-4 max-h-[500px] overflow-y-auto pr-2 custom-scrollbar">
+                    {plan.route.map((step, i) => (
+                      <div
+                        key={i}
+                        onClick={() =>
+                          handleTempleClick(step.temple.lat, step.temple.lng)
+                        }
+                        className="cursor-pointer group relative flex items-center gap-4 p-4 bg-stone-50 rounded-2xl border border-stone-100 hover:bg-white hover:shadow-md transition-all"
+                      >
+                        <div className="absolute left-8 top-8 bottom-0 w-0.5 bg-stone-200 group-last:hidden"></div>
+                        <div className="relative z-10 w-8 h-8 rounded-full bg-white border-2 border-stone-200 flex items-center justify-center text-xs font-bold text-stone-400 group-hover:border-amber-500 group-hover:text-amber-600 transition-colors">
+                          {i + 1}
                         </div>
-                      ))}
-                    </div>
+                        <div className="flex-1">
+                          <h4 className="font-bold text-stone-800 group-hover:text-amber-700 transition-colors">
+                            {step.temple.name}
+                          </h4>
+                          <p className="text-xs text-stone-500 mt-1 flex items-center gap-1">
+                            <MapPin size={10} /> {step.distance} km away
+                          </p>
+                        </div>
+                        <ChevronRight
+                          size={16}
+                          className="text-stone-300 group-hover:text-amber-500"
+                        />
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -393,28 +427,89 @@ const Planner = () => {
 
             {/* 2. TRANSPORT TAB */}
             {activeTab === "transport" && (
-              <div className="space-y-6">
-                {/* My Rides */}
-                {myBookings.length > 0 && (
-                  <div className="bg-white p-6 rounded-3xl shadow-md border border-green-100 mb-6 relative overflow-hidden">
-                    <h3 className="font-bold text-green-800 mb-4 text-lg flex items-center gap-2">
-                      <BadgeCheck size={18} /> Confirmed Bookings
-                    </h3>
-                    <div className="space-y-4">
-                      {myBookings
-                        .filter((b) => b.provider)
-                        .map((b) => (
-                          <div
-                            key={b._id}
-                            className="p-4 bg-green-50 rounded-2xl border border-green-100 mb-2"
+              <div className="space-y-6 animate-fade-in">
+                {/* My Rides Header */}
+                <div className="flex items-center justify-between px-2">
+                  <h3 className="font-bold text-lg text-stone-800 flex items-center gap-2">
+                    <Ticket className="text-amber-500" /> My Bookings
+                  </h3>
+                </div>
+
+                {/* Booking Cards (SAFE RENDERING) */}
+                <div className="space-y-4">
+                  {myBookings && myBookings.length > 0 ? (
+                    myBookings.map((b) => (
+                      <div
+                        key={b._id}
+                        className="bg-white p-5 rounded-3xl shadow-sm border border-stone-100 relative overflow-hidden group hover:shadow-md transition-all"
+                      >
+                        <div className="absolute top-0 left-0 w-2 h-full bg-amber-500"></div>
+
+                        <div className="flex justify-between items-start mb-4 pl-4">
+                          <div>
+                            <h4 className="font-bold text-stone-900 text-lg">
+                              {b.provider ? b.provider.name : "Driver Assigned"}
+                            </h4>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-100 text-stone-500 text-[10px] font-mono mt-1">
+                              {b.provider?.vehicleNumber || "Vehicle Pending"}
+                            </span>
+                          </div>
+                          <div className="text-right">
+                            <span className="block text-xl font-bold text-green-600">
+                              ₹{b.amount}
+                            </span>
+                            <span className="text-[10px] text-stone-400 uppercase tracking-wider">
+                              Paid via Cash
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Route Info */}
+                        <div className="pl-4 mb-4 flex items-center gap-2 text-sm text-stone-600 bg-stone-50 p-2 rounded-xl">
+                          <MapPin size={14} className="text-amber-500" />
+                          <span className="font-medium truncate max-w-[100px]">
+                            {b.source || "Start"}
+                          </span>
+                          <span className="text-stone-300">➝</span>
+                          <span className="font-medium truncate max-w-[100px]">
+                            {b.destination || "End"}
+                          </span>
+                        </div>
+
+                        {/* Timings */}
+                        <div className="pl-4 flex gap-4 text-xs text-stone-500 mb-4 border-b border-stone-100 pb-3">
+                          <span className="flex items-center gap-1.5">
+                            <Calendar size={12} className="text-amber-500" />
+                            {new Date(
+                              b.date || b.createdAt
+                            ).toLocaleDateString()}
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <Clock size={12} className="text-amber-500" />
+                            {new Date(b.date || b.createdAt).toLocaleTimeString(
+                              [],
+                              { hour: "2-digit", minute: "2-digit" }
+                            )}
+                          </span>
+                        </div>
+
+                        {/* Actions */}
+                        <div className="pl-4 flex justify-between items-center">
+                          <button
+                            onClick={() =>
+                              setTrackingModal({
+                                isOpen: true,
+                                bookingId: b._id,
+                                driverName: b.provider?.name || "Driver",
+                              })
+                            }
+                            className="flex items-center gap-1.5 text-xs font-bold text-blue-600 bg-blue-50 px-3 py-1.5 rounded-lg hover:bg-blue-100 transition"
                           >
-                            <p className="font-bold text-gray-900">
-                              {b.provider.name}
-                            </p>
-                            <div className="flex justify-between items-center mt-2">
-                              <p className="text-xs text-gray-500">
-                                {b.provider.vehicleNumber}
-                              </p>
+                            <Navigation2 size={14} /> Track Live
+                          </button>
+
+                          <div className="flex gap-2">
+                            {b.provider && (
                               <button
                                 onClick={() =>
                                   openReviewModal(
@@ -422,123 +517,161 @@ const Planner = () => {
                                     b.provider.name
                                   )
                                 }
-                                className="text-[10px] bg-green-100 text-green-700 px-2 py-1 rounded font-bold hover:bg-green-200 transition"
+                                className="text-stone-400 hover:text-amber-500 transition p-1.5"
                               >
-                                Rate
+                                <Star size={16} />
                               </button>
-                            </div>
+                            )}
+                            <button
+                              onClick={() => handleDeleteBooking(b._id)}
+                              className="text-stone-400 hover:text-red-500 transition p-1.5"
+                            >
+                              <Trash2 size={16} />
+                            </button>
                           </div>
-                        ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="bg-blue-600 text-white p-6 rounded-3xl shadow-xl relative overflow-hidden">
-                  <h2 className="text-xl font-bold mb-4 flex items-center gap-2 relative z-10">
-                    <Bus className="text-blue-200" /> Govt. Bus
-                  </h2>
-                  <div className="space-y-3 relative z-10">
-                    {govtBuses.map((bus) => (
-                      <div
-                        key={bus._id}
-                        className="bg-white/10 p-3 rounded-xl border border-white/20 backdrop-blur-sm flex justify-between"
-                      >
-                        <div>
-                          <p className="font-bold">{bus.routeNumber}</p>
-                          <p className="text-xs text-blue-100">
-                            {bus.startPoint} ➝ {bus.endPoint}
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <p className="font-bold">₹{bus.ticketPrice}</p>
                         </div>
                       </div>
-                    ))}
-                  </div>
+                    ))
+                  ) : (
+                    <div className="text-center py-8 bg-white rounded-3xl border border-dashed border-stone-300">
+                      <p className="text-stone-400 text-sm">
+                        No active bookings found.
+                      </p>
+                    </div>
+                  )}
                 </div>
 
-                <div className="bg-white p-6 rounded-3xl shadow-xl border border-gray-100">
-                  <h2 className="text-xl font-bold mb-4">Private Drivers</h2>
-                  <div className="space-y-6">
-                    {providers.map((p) => (
-                      <div
-                        key={p._id}
-                        className="p-5 border border-gray-200 rounded-2xl bg-white shadow-sm hover:shadow-md transition"
-                      >
-                        <div className="flex justify-between items-start mb-3">
+                {/* Govt Bus Section (SAFE RENDERING) */}
+                <div className="bg-gradient-to-br from-blue-600 to-blue-800 text-white p-6 rounded-[2rem] shadow-xl relative overflow-hidden">
+                  <div className="relative z-10 flex justify-between items-center mb-6">
+                    <h2 className="text-lg font-bold flex items-center gap-2">
+                      <Bus className="text-blue-200" /> Govt. Bus Services
+                    </h2>
+                    <span className="text-[10px] bg-white/20 px-2 py-1 rounded-full backdrop-blur-md">
+                      Official
+                    </span>
+                  </div>
+                  <div className="space-y-3 relative z-10 max-h-48 overflow-y-auto pr-1 custom-scrollbar-dark">
+                    {govtBuses && govtBuses.length > 0 ? (
+                      govtBuses.map((bus) => (
+                        <div
+                          key={bus._id}
+                          className="bg-white/10 hover:bg-white/20 transition p-3 rounded-xl border border-white/10 flex justify-between items-center"
+                        >
                           <div>
-                            <h3 className="font-bold text-lg flex items-center gap-2">
-                              {p.name}{" "}
-                              <BadgeCheck size={16} className="text-blue-500" />
-                            </h3>
-                            <span className="text-xs font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
-                              {p.serviceType}
-                            </span>
-                          </div>
-                          <div className="flex flex-col items-end gap-2">
-                            <div className="flex items-center gap-1 bg-gray-50 p-1 rounded-lg border border-gray-100">
-                              <button
-                                onClick={() =>
-                                  openReviewModal(p._id, p.name, "satisfied")
-                                }
-                                className="text-green-700 px-2 py-1 text-xs font-bold flex gap-1 items-center hover:bg-green-100 rounded transition cursor-pointer"
-                              >
-                                <ThumbsUp size={12} /> {p.likes}
-                              </button>
-                              <button
-                                onClick={() =>
-                                  openReviewModal(
-                                    p._id,
-                                    p.name,
-                                    "not_satisfied"
-                                  )
-                                }
-                                className="text-red-600 px-2 py-1 text-xs font-bold flex gap-1 items-center hover:bg-red-100 rounded transition cursor-pointer"
-                              >
-                                <ThumbsDown size={12} /> {p.dislikes}
-                              </button>
-                            </div>
-                            <div className="flex gap-2">
-                              <button
-                                onClick={() => handleReport(p._id)}
-                                className="text-red-400 p-2 rounded-lg hover:bg-red-50"
-                              >
-                                <Flag size={16} />
-                              </button>
-                              <button
-                                onClick={() => openBookingModal(p)}
-                                className="bg-black text-white px-4 py-1.5 rounded-lg text-xs font-bold shadow-lg hover:bg-gray-800"
-                              >
-                                Book
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
-                          {p.availableRoutes?.length > 0 ? (
-                            p.availableRoutes.map((r, i) => (
-                              <div
-                                key={i}
-                                className="flex justify-between text-sm border-b border-gray-200 last:border-0 pb-1 mb-1"
-                              >
-                                <span className="flex items-center gap-2 text-gray-700">
-                                  <MapPin
-                                    size={12}
-                                    className="text-orange-500"
-                                  />{" "}
-                                  {r.from} ➝ {r.to}
-                                </span>
-                                <span className="font-bold">₹{r.price}</span>
-                              </div>
-                            ))
-                          ) : (
-                            <p className="text-xs italic text-gray-400">
-                              Call for rates
+                            <p className="font-bold text-sm">
+                              {bus.routeNumber}
                             </p>
-                          )}
+                            <p className="text-[10px] text-blue-100 opacity-80">
+                              {bus.startPoint} ➝ {bus.endPoint}
+                            </p>
+                          </div>
+                          <p className="font-bold text-lg">
+                            ₹{bus.ticketPrice}
+                          </p>
                         </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-blue-200 text-center italic">
+                        No buses currently available.
+                      </p>
+                    )}
+                  </div>
+                  {/* Decorative Circle */}
+                  <div className="absolute -bottom-10 -right-10 w-32 h-32 bg-blue-500 rounded-full blur-3xl opacity-50"></div>
+                </div>
+
+                {/* Private Drivers (SAFE RENDERING) */}
+                <div>
+                  <h3 className="font-bold text-lg text-stone-800 mb-4 flex items-center gap-2">
+                    <CheckCircle className="text-amber-600" /> Available Drivers
+                  </h3>
+                  <div className="space-y-4">
+                    {providers && providers.length > 0 ? (
+                      providers.map((p) => (
+                        <div
+                          key={p._id}
+                          className="bg-white p-5 rounded-3xl border border-stone-100 shadow-sm hover:shadow-lg transition-all duration-300"
+                        >
+                          <div className="flex justify-between items-start mb-4">
+                            <div className="flex gap-3">
+                              <div className="w-10 h-10 rounded-full bg-stone-100 flex items-center justify-center font-bold text-stone-500">
+                                {p.name.charAt(0)}
+                              </div>
+                              <div>
+                                <h3 className="font-bold text-stone-900 flex items-center gap-1">
+                                  {p.name}{" "}
+                                  <BadgeCheck
+                                    size={14}
+                                    className="text-blue-500"
+                                  />
+                                </h3>
+                                <span className="text-[10px] font-bold text-stone-500 bg-stone-100 px-2 py-0.5 rounded-full">
+                                  {p.serviceType}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex gap-1">
+                              <div className="flex items-center gap-1 bg-green-50 px-2 py-1 rounded-lg text-green-700 text-xs font-bold">
+                                <ThumbsUp size={10} /> {p.likes}
+                              </div>
+                              <div className="flex items-center gap-1 bg-red-50 px-2 py-1 rounded-lg text-red-700 text-xs font-bold">
+                                <ThumbsDown size={10} /> {p.dislikes}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="bg-stone-50 rounded-2xl p-3 border border-stone-100 mb-4">
+                            {p.availableRoutes &&
+                            p.availableRoutes.length > 0 ? (
+                              p.availableRoutes.map((r, i) => (
+                                <div
+                                  key={i}
+                                  className="flex justify-between text-sm border-b border-stone-200 last:border-0 pb-2 mb-2 last:mb-0 last:pb-0"
+                                >
+                                  <span className="flex items-center gap-2 text-stone-600">
+                                    <div className="w-1.5 h-1.5 rounded-full bg-amber-500"></div>
+                                    {r.from}{" "}
+                                    <span className="text-stone-300">➝</span>{" "}
+                                    {r.to}
+                                  </span>
+                                  <span className="font-bold text-stone-900">
+                                    ₹{r.price}
+                                  </span>
+                                </div>
+                              ))
+                            ) : (
+                              <p className="text-xs text-stone-400 italic text-center">
+                                No standard routes listed.
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex gap-3">
+                            <button
+                              onClick={() => handleReport(p._id)}
+                              className="p-2.5 text-stone-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition"
+                            >
+                              <Flag size={18} />
+                            </button>
+                            <button
+                              onClick={() => openBookingModal(p)}
+                              className="flex-1 bg-stone-900 text-white py-2.5 rounded-xl font-bold text-sm hover:bg-black transition shadow-lg"
+                            >
+                              Book Ride
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="text-center py-10 bg-white rounded-3xl border border-dashed border-stone-300">
+                        <AlertTriangle className="mx-auto text-stone-300 mb-2" />
+                        <p className="text-stone-500">
+                          No verified drivers online.
+                        </p>
                       </div>
-                    ))}
+                    )}
                   </div>
                 </div>
               </div>
@@ -546,21 +679,20 @@ const Planner = () => {
 
             {/* 3. HOTELS TAB */}
             {activeTab === "hotels" && (
-              <div className="bg-white p-6 rounded-3xl shadow-xl border border-gray-100">
+              <div className="bg-white p-6 rounded-[2rem] shadow-xl border border-stone-100 animate-fade-in">
                 <div className="flex justify-between items-center mb-6">
-                  <h2 className="text-xl font-bold flex items-center gap-2">
-                    <Hotel className="text-purple-500" /> Top Stays
+                  <h2 className="text-lg font-bold flex items-center gap-2 text-stone-900">
+                    <Hotel className="text-purple-500" /> Recommended Stays
                   </h2>
                   <a
                     href={`http://googleusercontent.com/maps.google.com/?q=Hotels+in+Vrindavan`}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-xs font-bold text-blue-600 flex items-center gap-1 hover:underline bg-blue-50 px-3 py-1 rounded-full"
+                    className="text-xs font-bold text-purple-600 bg-purple-50 px-3 py-1.5 rounded-full hover:bg-purple-100 transition"
                   >
-                    View Map <ExternalLink size={12} />
+                    View Map
                   </a>
                 </div>
-
                 <div className="space-y-4">
                   {[
                     {
@@ -581,35 +713,24 @@ const Planner = () => {
                       rating: 4.0,
                       address: "Chhatikara Road",
                     },
-                    {
-                      name: "Radha Residency",
-                      price: 2100,
-                      rating: 4.5,
-                      address: "Opposite Iskcon",
-                    },
                   ].map((h, i) => (
                     <div
                       key={i}
-                      className="group rounded-2xl border border-gray-100 p-4 bg-gray-50 hover:bg-white hover:shadow-md transition-all duration-300"
+                      className="group p-4 bg-stone-50 rounded-2xl border border-stone-100 hover:bg-white hover:shadow-lg hover:border-purple-100 transition-all duration-300"
                     >
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <h3 className="font-bold text-gray-800 text-base">
-                            {h.name}
-                          </h3>
-                          <p className="text-xs text-gray-500 mt-1 flex items-center gap-1">
-                            <MapIcon size={10} /> {h.address}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1 bg-yellow-100 px-1.5 py-0.5 rounded text-[10px] font-bold text-yellow-700">
-                          <Star size={10} className="fill-yellow-700" />{" "}
-                          {h.rating}
+                      <div className="flex justify-between items-start mb-2">
+                        <h3 className="font-bold text-stone-800">{h.name}</h3>
+                        <div className="flex items-center gap-1 bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded text-[10px] font-bold">
+                          <Star size={10} fill="currentColor" /> {h.rating}
                         </div>
                       </div>
-                      <div className="flex justify-between items-center mt-4 pt-3 border-t border-gray-200">
-                        <span className="text-gray-900 font-bold text-lg">
-                          ₹{h.price}{" "}
-                          <span className="text-xs text-gray-400 font-normal">
+                      <p className="text-xs text-stone-500 flex items-center gap-1 mb-4">
+                        <MapIcon size={12} /> {h.address}
+                      </p>
+                      <div className="flex justify-between items-center pt-3 border-t border-stone-200">
+                        <span className="font-bold text-stone-900">
+                          ₹{h.price}
+                          <span className="text-[10px] font-normal text-stone-400">
                             /night
                           </span>
                         </span>
@@ -617,55 +738,44 @@ const Planner = () => {
                           href={`https://www.google.com/travel/search?q=${h.name}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="bg-blue-600 text-white px-4 py-2 rounded-lg text-xs font-bold hover:bg-blue-700 shadow-sm transition"
+                          className="text-xs font-bold text-purple-600 hover:underline"
                         >
-                          Book Now
+                          Check Availability
                         </a>
                       </div>
                     </div>
                   ))}
                 </div>
-
-                <div className="mt-6 pt-6 border-t border-gray-100">
-                  <a
-                    href={`https://www.booking.com/searchresults.html?ss=Vrindavan&latitude=${location.lat}&longitude=${location.lng}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="block w-full text-center bg-gray-900 text-white py-3 rounded-xl font-bold hover:bg-black transition shadow-lg"
-                  >
-                    Search More Live Availability 🔍
-                  </a>
-                </div>
               </div>
             )}
 
-            {/* 4. AI GUIDE TAB (RESTORED FULLY) */}
+            {/* 4. AI GUIDE TAB */}
             {activeTab === "guide" && (
-              <div className="bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden flex flex-col h-[600px]">
-                {/* Header */}
-                <div className="bg-gradient-to-r from-orange-600 to-orange-500 p-4 flex items-center justify-between text-white">
+              <div className="bg-white rounded-[2rem] shadow-xl border border-stone-100 overflow-hidden flex flex-col h-[600px] animate-fade-in">
+                {/* Chat Header */}
+                <div className="bg-stone-900 p-4 flex items-center justify-between text-white">
                   <div className="flex items-center gap-3">
-                    <div className="bg-white/20 p-2 rounded-full backdrop-blur-sm">
-                      <Bot size={24} />
+                    <div className="bg-white/10 p-2 rounded-xl backdrop-blur-md">
+                      <Bot size={20} className="text-amber-400" />
                     </div>
                     <div>
-                      <h3 className="font-bold text-lg">Braj Sahayak AI</h3>
-                      <div className="flex items-center gap-1.5 opacity-90">
-                        <span className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
-                        <span className="text-xs font-medium">Online</span>
+                      <h3 className="font-bold text-sm">Braj Sahayak</h3>
+                      <div className="flex items-center gap-1.5 opacity-60">
+                        <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></span>
+                        <span className="text-[10px]">Always Online</span>
                       </div>
                     </div>
                   </div>
                   <button
                     onClick={() => setChatHistory([])}
-                    className="text-white/70 hover:text-white"
+                    className="text-white/50 hover:text-white transition"
                   >
-                    <Trash2 size={18} />
+                    <Trash2 size={16} />
                   </button>
                 </div>
 
                 {/* Chat Area */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50">
+                <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-stone-50">
                   {chatHistory.map((msg, i) => (
                     <div
                       key={i}
@@ -674,10 +784,10 @@ const Planner = () => {
                       }`}
                     >
                       <div
-                        className={`max-w-[85%] p-3 rounded-2xl text-sm leading-relaxed shadow-sm whitespace-pre-line ${
+                        className={`max-w-[85%] p-3 rounded-2xl text-sm leading-relaxed shadow-sm ${
                           msg.type === "user"
-                            ? "bg-gray-900 text-white rounded-tr-none"
-                            : "bg-white text-gray-800 rounded-tl-none border border-gray-200"
+                            ? "bg-amber-500 text-white rounded-tr-sm"
+                            : "bg-white text-stone-700 border border-stone-100 rounded-tl-sm"
                         }`}
                       >
                         {msg.text}
@@ -685,37 +795,37 @@ const Planner = () => {
                     </div>
                   ))}
                   {isTyping && (
-                    <div className="text-xs text-gray-400 ml-4 animate-pulse flex items-center gap-1">
-                      <Sparkles size={12} /> Radha is thinking...
+                    <div className="flex gap-2 items-center text-xs text-stone-400 ml-2">
+                      <div className="w-2 h-2 bg-stone-300 rounded-full animate-bounce"></div>
+                      <div className="w-2 h-2 bg-stone-300 rounded-full animate-bounce delay-75"></div>
+                      <div className="w-2 h-2 bg-stone-300 rounded-full animate-bounce delay-150"></div>
                     </div>
                   )}
                   <div ref={chatEndRef} />
                 </div>
 
-                {/* Suggestion Chips & Input */}
-                <div className="p-4 bg-white border-t border-gray-100">
+                {/* Input Area */}
+                <div className="p-4 bg-white border-t border-stone-100">
                   <div className="flex gap-2 mb-3 overflow-x-auto pb-2 no-scrollbar">
                     {[
                       "Banke Bihari Timings",
-                      "Best Food Spots",
-                      "History of Prem Mandir",
-                      "Monkey Safety",
-                    ].map((suggestion) => (
+                      "Best Lassi?",
+                      "Yamuna Aarti Time",
+                    ].map((s) => (
                       <button
-                        key={suggestion}
-                        onClick={() => handleSendMessage(suggestion)}
-                        className="whitespace-nowrap px-3 py-1 bg-orange-50 text-orange-600 text-xs font-bold rounded-full border border-orange-100 hover:bg-orange-100 transition"
+                        key={s}
+                        onClick={() => handleSendMessage(s)}
+                        className="whitespace-nowrap px-3 py-1 bg-stone-100 text-stone-600 text-xs font-bold rounded-full hover:bg-stone-200 transition"
                       >
-                        {suggestion}
+                        {s}
                       </button>
                     ))}
                   </div>
-
-                  <div className="flex gap-2">
+                  <div className="relative">
                     <input
                       type="text"
-                      className="flex-1 bg-gray-100 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 transition-all"
-                      placeholder="Ask about temples, food..."
+                      className="w-full bg-stone-100 rounded-xl pl-4 pr-12 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 transition-all"
+                      placeholder="Ask anything..."
                       value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
                       onKeyPress={(e) =>
@@ -724,9 +834,9 @@ const Planner = () => {
                     />
                     <button
                       onClick={() => handleSendMessage()}
-                      className="bg-orange-500 text-white p-3 rounded-xl hover:bg-orange-600 transition shadow-md"
+                      className="absolute right-2 top-2 bg-stone-900 text-white p-1.5 rounded-lg hover:bg-black transition"
                     >
-                      <Send size={20} />
+                      <Send size={16} />
                     </button>
                   </div>
                 </div>
@@ -734,53 +844,69 @@ const Planner = () => {
             )}
           </div>
 
-          {/* RIGHT MAP COLUMN */}
-          <div className="lg:col-span-8 h-[calc(100vh-140px)] sticky top-24 hidden lg:block">
-            <div className="h-full bg-white p-2 rounded-3xl shadow-2xl border border-gray-200 overflow-hidden">
-              <MapComponent
-                userLocation={location}
-                viewCenter={focusedLocation}
-                route={plan?.route}
-              />
+          {/* --- RIGHT MAP COLUMN (STICKY) --- */}
+          <div className="lg:col-span-8 h-[calc(100vh-140px)] sticky top-28 hidden lg:block">
+            <div className="h-full bg-white p-2 rounded-[2.5rem] shadow-2xl shadow-stone-300/50 border border-white overflow-hidden relative">
+              <div className="absolute inset-0 rounded-[2rem] overflow-hidden">
+                <MapComponent
+                  userLocation={location}
+                  viewCenter={focusedLocation}
+                  route={plan?.route}
+                />
+              </div>
+
+              {/* Map Floating Controls (Optional Visual) */}
+              <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-md p-2 rounded-xl shadow-lg border border-white/50 text-xs font-bold text-stone-600 flex flex-col gap-2">
+                <div className="flex items-center gap-1">
+                  <div className="w-2 h-2 rounded-full bg-blue-500"></div> You
+                </div>
+                <div className="flex items-center gap-1">
+                  <div className="w-2 h-2 rounded-full bg-red-500"></div> Temple
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* --- BOOKING MODAL (UPDATED WITH INPUTS) --- */}
+        {/* --- BOOKING MODAL (PREMIUM) --- */}
         {bookingModal.isOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md p-4 animate-fade-in">
-            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden transform transition-all scale-100 border border-gray-100">
-              <div className="bg-gray-50 p-5 border-b border-gray-100 flex justify-between items-center">
-                <h3 className="font-bold text-lg text-gray-800 flex items-center gap-2">
-                  <CheckCircle className="text-orange-500" size={20} /> Confirm
-                  Booking
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/40 backdrop-blur-md p-4 animate-fade-in">
+            <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-sm overflow-hidden animate-scale-up">
+              <div className="bg-stone-50 p-6 border-b border-stone-100 flex justify-between items-center">
+                <h3 className="font-bold text-lg text-stone-900 flex items-center gap-2">
+                  <Ticket className="text-amber-500" size={20} /> Booking
+                  Details
                 </h3>
                 <button
                   onClick={() =>
                     setBookingModal({ ...bookingModal, isOpen: false })
                   }
-                  className="text-gray-400 hover:text-gray-600 bg-gray-200 rounded-full p-1"
+                  className="p-2 bg-white rounded-full text-stone-400 hover:text-stone-900 shadow-sm transition"
                 >
                   <X size={18} />
                 </button>
               </div>
 
-              <div className="p-6 text-center space-y-4">
-                <p className="text-gray-500 text-sm">
-                  Booking with{" "}
-                  <span className="font-bold text-gray-900">
-                    {bookingModal.providerName}
-                  </span>
-                </p>
+              <div className="p-6 space-y-5">
+                <div className="p-4 bg-amber-50 rounded-2xl border border-amber-100 text-center">
+                  <p className="text-xs font-bold text-amber-600 uppercase tracking-wide">
+                    Total Fare
+                  </p>
+                  <p className="text-4xl font-serif font-bold text-stone-900 mt-1">
+                    ₹{bookingModal.price}
+                  </p>
+                  <p className="text-[10px] text-stone-500 mt-1">
+                    Directly payable to driver
+                  </p>
+                </div>
 
-                {/* 📝 EDITABLE LOCATIONS */}
-                <div className="text-left space-y-3">
-                  <div>
-                    <label className="text-xs font-bold text-gray-500 uppercase">
-                      Pickup Location
+                <div className="space-y-4">
+                  <div className="relative">
+                    <label className="text-xs font-bold text-stone-400 uppercase ml-1">
+                      Pickup
                     </label>
                     <input
-                      className="w-full border border-gray-300 rounded-lg p-2 text-sm focus:outline-none focus:border-orange-500"
+                      className="w-full mt-1 bg-stone-50 border border-stone-200 rounded-xl p-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
                       value={bookingModal.source}
                       onChange={(e) =>
                         setBookingModal({
@@ -789,13 +915,17 @@ const Planner = () => {
                         })
                       }
                     />
+                    <MapPin
+                      className="absolute right-3 top-8 text-stone-400"
+                      size={16}
+                    />
                   </div>
-                  <div>
-                    <label className="text-xs font-bold text-gray-500 uppercase">
-                      Drop Location
+                  <div className="relative">
+                    <label className="text-xs font-bold text-stone-400 uppercase ml-1">
+                      Drop
                     </label>
                     <input
-                      className="w-full border border-gray-300 rounded-lg p-2 text-sm focus:outline-none focus:border-orange-500"
+                      className="w-full mt-1 bg-stone-50 border border-stone-200 rounded-xl p-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
                       value={bookingModal.destination}
                       onChange={(e) =>
                         setBookingModal({
@@ -804,27 +934,51 @@ const Planner = () => {
                         })
                       }
                     />
+                    <MapPin
+                      className="absolute right-3 top-8 text-stone-400"
+                      size={16}
+                    />
                   </div>
-                </div>
-
-                <div className="bg-orange-50 border border-orange-100 rounded-xl p-4">
-                  <p className="text-xs font-bold text-orange-500 uppercase tracking-wide">
-                    Total Amount
-                  </p>
-                  <p className="text-3xl font-extrabold text-orange-700 mt-1">
-                    ₹{bookingModal.price}
-                  </p>
                 </div>
 
                 <button
                   onClick={handleConfirmBooking}
-                  className="w-full py-4 rounded-xl font-bold flex items-center justify-center gap-3 bg-green-600 text-white shadow-lg hover:bg-green-700 transition"
+                  className="w-full py-4 rounded-xl font-bold text-white bg-stone-900 hover:bg-black shadow-xl hover:shadow-2xl hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2"
                 >
-                  <CheckCircle size={20} /> Confirm Booking
+                  Confirm Ride <ChevronRight size={18} />
                 </button>
-                <p className="text-[10px] text-gray-400">
-                  * Payment to be made directly to the provider.
-                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* --- TRACKING MODAL --- */}
+        {trackingModal.isOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/60 backdrop-blur-md p-4">
+            <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-2xl overflow-hidden relative">
+              <div className="absolute top-4 right-4 z-10">
+                <button
+                  onClick={() =>
+                    setTrackingModal({ isOpen: false, bookingId: null })
+                  }
+                  className="bg-white text-stone-900 p-2 rounded-full shadow-lg hover:scale-110 transition"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              <div className="h-[500px]">
+                <TrackProvider bookingId={trackingModal.bookingId} />
+              </div>
+              <div className="p-4 bg-white border-t border-stone-100 flex justify-between items-center">
+                <div>
+                  <p className="font-bold text-stone-900">Live Tracking</p>
+                  <p className="text-xs text-stone-500">
+                    Driver: {trackingModal.driverName}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 px-3 py-1 bg-green-100 text-green-700 rounded-full text-xs font-bold animate-pulse">
+                  <div className="w-2 h-2 bg-green-600 rounded-full"></div> Live
+                </div>
               </div>
             </div>
           </div>
@@ -832,74 +986,38 @@ const Planner = () => {
 
         {/* --- REVIEW MODAL --- */}
         {reviewModal.isOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md p-4 animate-fade-in">
-            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden transform transition-all scale-100 border border-gray-100">
-              <div className="bg-gray-50 p-5 border-b border-gray-100 flex justify-between items-center">
-                <h3 className="font-bold text-lg text-gray-800 flex items-center gap-2">
-                  <Star className="text-yellow-400 fill-yellow-400" size={20} />{" "}
-                  Rate Driver
-                </h3>
-                <button
-                  onClick={() =>
-                    setReviewModal({ ...reviewModal, isOpen: false })
-                  }
-                  className="text-gray-400 hover:text-gray-600 bg-gray-200 rounded-full p-1"
-                >
-                  <X size={18} />
-                </button>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/40 backdrop-blur-md p-4">
+            <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-sm p-6 text-center">
+              <div className="w-16 h-16 bg-amber-100 text-amber-500 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Star size={32} fill="currentColor" />
               </div>
-              <div className="p-6">
-                <p className="text-center text-gray-500 mb-6 text-sm">
-                  How was your experience with <br />
-                  <span className="font-bold text-gray-900 text-lg">
-                    {reviewModal.driverName}
-                  </span>
-                  ?
-                </p>
-                <div className="flex gap-3 justify-center mb-6">
-                  <button
-                    onClick={() =>
-                      setReviewModal({
-                        ...reviewModal,
-                        ratingType: "satisfied",
-                      })
-                    }
-                    className={`flex-1 py-4 rounded-xl font-bold flex flex-col items-center gap-2 transition-all border-2 ${
-                      reviewModal.ratingType === "satisfied"
-                        ? "border-green-500 bg-green-50 text-green-700"
-                        : "border-gray-100 text-gray-400"
-                    }`}
-                  >
-                    <ThumbsUp size={28} /> Satisfied
-                  </button>
-                  <button
-                    onClick={() =>
-                      setReviewModal({
-                        ...reviewModal,
-                        ratingType: "not_satisfied",
-                      })
-                    }
-                    className={`flex-1 py-4 rounded-xl font-bold flex flex-col items-center gap-2 transition-all border-2 ${
-                      reviewModal.ratingType === "not_satisfied"
-                        ? "border-red-500 bg-red-50 text-red-700"
-                        : "border-gray-100 text-gray-400"
-                    }`}
-                  >
-                    <ThumbsDown size={28} /> Not Satisfied
-                  </button>
-                </div>
-                <textarea
-                  className="w-full p-4 bg-gray-50 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-black text-sm"
-                  rows="3"
-                  placeholder="Comments..."
-                  value={reviewComment}
-                  onChange={(e) => setReviewComment(e.target.value)}
-                />
+              <h3 className="font-bold text-xl text-stone-900 mb-1">
+                Rate Experience
+              </h3>
+              <p className="text-sm text-stone-500 mb-6">
+                How was your ride with {reviewModal.driverName}?
+              </p>
+
+              <textarea
+                className="w-full bg-stone-50 border border-stone-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 mb-4"
+                placeholder="Share your feedback..."
+                rows="3"
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+              ></textarea>
+
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setReviewModal({ isOpen: false })}
+                  className="flex-1 py-3 font-bold text-stone-500 hover:bg-stone-50 rounded-xl transition"
+                >
+                  Skip
+                </button>
                 <button
                   onClick={handleSubmitReview}
-                  className="w-full bg-black text-white py-4 mt-4 rounded-xl font-bold hover:bg-gray-800 transition shadow-lg"
+                  className="flex-1 py-3 font-bold text-white bg-stone-900 hover:bg-black rounded-xl shadow-lg transition"
                 >
-                  Submit Review
+                  Submit
                 </button>
               </div>
             </div>
@@ -911,4 +1029,3 @@ const Planner = () => {
 };
 
 export default Planner;
-// this is for visitors page

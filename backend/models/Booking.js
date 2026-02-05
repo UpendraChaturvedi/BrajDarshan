@@ -12,8 +12,25 @@ const bookingSchema = mongoose.Schema(
       ref: "User",
       required: true,
     },
-    status: { type: String, default: "Confirmed" }, // Simple logic: Auto-confirm
-    travelDate: { type: Date, default: Date.now },
+    // 👇 ADDED: Critical for Planner to show route
+    source: { type: String, required: true },
+    destination: { type: String, required: true },
+
+    // 👇 ADDED: Critical for Planner to show price
+    amount: { type: Number, required: true },
+
+    status: { type: String, default: "Confirmed" },
+
+    // 👇 RENAMED: Changed 'travelDate' to 'date' to match your Frontend code (b.date)
+    date: { type: Date, default: Date.now },
+
+    // --- LIVE TRACKING ---
+    liveLocation: {
+      latitude: { type: Number },
+      longitude: { type: Number },
+      lastUpdated: { type: Date },
+    },
+    isSharingLocation: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

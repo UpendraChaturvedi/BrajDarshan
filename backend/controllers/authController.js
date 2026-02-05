@@ -49,7 +49,7 @@ const registerUser = asyncHandler(async (req, res) => {
   if (user) {
     // ✨ 2. SEND WELCOME EMAIL HERE
     // We don't use 'await' so the user doesn't have to wait for the email to send
-    sendWelcomeEmail(user.email, user.name, user.role); 
+    // sendWelcomeEmail(user.email, user.name, user.role); 
     // change above -----
 
     res.status(201).json({

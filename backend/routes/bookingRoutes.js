@@ -4,12 +4,13 @@ import Booking from "../models/Booking.js";
 import User from "../models/User.js";
 import Complaint from "../models/Complaint.js";
 import { protect } from "../middleware/authMiddleware.js";
-// 👇 IMPORT THE EMAIL FUNCTION
 import { sendBookingConfirmation } from "../utils/sendEmail.js";
 
 const router = express.Router();
 
-// 1. Get All Verified Drivers (Public)
+// ============================================================
+// 1. GET DRIVERS (Public)
+// ============================================================
 router.get(
   "/drivers",
   protect,
@@ -22,7 +23,9 @@ router.get(
   })
 );
 
-// 2. Add Route (RESTRICTED: Must be Approved)
+// ============================================================
+// 2. ADD ROUTE (Provider)
+// ============================================================
 router.post(
   "/routes",
   protect,
@@ -46,7 +49,9 @@ router.post(
   })
 );
 
-// 3. Delete Route
+// ============================================================
+// 3. DELETE ROUTE (Provider)
+// ============================================================
 router.delete(
   "/routes/:routeId",
   protect,
@@ -62,7 +67,9 @@ router.delete(
   })
 );
 
-// 4. Rate Driver (With Private Comment)
+// ============================================================
+// 4. RATE DRIVER (Visitor)
+// ============================================================
 router.post(
   "/rate/:id",
   protect,
@@ -71,16 +78,14 @@ router.post(
     const driver = await User.findById(req.params.id);
 
     if (driver) {
-      // 1. Update Public Score
       if (satisfaction === "satisfied") driver.likes += 1;
       if (satisfaction === "not_satisfied") driver.dislikes += 1;
 
-      // 2. Save Private Comment (If provided)
       if (comment) {
         driver.reviews.push({
           visitorName: req.user.name,
           comment: comment,
-          createdAt: new Date(), // Add timestamp
+          createdAt: new Date(),
         });
       }
 
@@ -93,7 +98,9 @@ router.post(
   })
 );
 
-// 5. Report Driver
+// ============================================================
+// 5. REPORT DRIVER (Visitor)
+// ============================================================
 router.post(
   "/report/:id",
   protect,
@@ -114,7 +121,9 @@ router.post(
   })
 );
 
-// 6. Get My Complaints (For Provider)
+// ============================================================
+// 6. GET MY COMPLAINTS (Provider)
+// ============================================================
 router.get(
   "/complaints/my",
   protect,
@@ -124,7 +133,9 @@ router.get(
   })
 );
 
-// ✨ 7. Update Profile (SECURE VERSION)
+// ============================================================
+// 7. UPDATE PROFILE (Provider)
+// ============================================================
 router.put(
   "/profile",
   protect,
@@ -152,75 +163,87 @@ router.put(
 );
 
 // ============================================================
-// 8. BOOK DRIVER (UPDATED WITH PDF EMAIL 📧)
+// 8. CREATE BOOKING (Visitor) - SAVES ALL DETAILS
 // ============================================================
 router.post(
   "/",
   protect,
   asyncHandler(async (req, res) => {
-    // 1. Get Details from Frontend
-    const { providerId, amount, source, destination, date } = req.body;
+    // 1. Extract ALL fields
+    const { providerId, amount, source, destination, date, isPaid, paymentId } =
+      req.body;
 
-    // 2. Create Booking
+    // 2. Validate
+    if (!providerId || !amount || !source || !destination) {
+      res.status(400);
+      throw new Error("Missing booking details (Source, Dest, or Amount)");
+    }
+
+    // 3. Create
     const booking = await Booking.create({
       visitor: req.user._id,
       provider: providerId,
-      amount: amount || 500, // Save amount if passed, else default
-      source: source || "Current Location",
-      destination: destination || "Vrindavan Tour",
-      date: date || new Date().toISOString(),
+      amount: Number(amount),
+      source: source,
+      destination: destination,
+      date: date || new Date(),
+      status: "Confirmed",
+      isPaid: isPaid || false,
+      paymentId: paymentId || null,
     });
 
-    // 3. Fetch Driver Details (Name & Vehicle) for the PDF
+    // 4. Email (Optional)
     const driver = await User.findById(providerId);
-
-    if (booking && driver) {
-      // ✨ 4. Send Beautiful PDF Receipt
-      sendBookingConfirmation(
-        req.user.email, // Visitor Email
-        req.user.name, // Visitor Name
-        {
+    if (driver) {
+      try {
+        sendBookingConfirmation(req.user.email, req.user.name, {
           bookingId: booking._id,
           driverName: driver.name,
           vehicleNo: driver.vehicleNumber || "UP-85-XXXX",
-          price: amount || 500,
-          source: source || "Current Location",
-          destination: destination || "Vrindavan Tour",
-          date: date || new Date().toISOString(),
-          time: new Date().toLocaleTimeString(),
-        }
-      );
-
-      res.status(201).json(booking);
-    } else {
-      res.status(400);
-      throw new Error("Invalid booking data");
+          price: amount,
+          source,
+          destination,
+          date: new Date(booking.date).toLocaleDateString(),
+          time: new Date(booking.date).toLocaleTimeString(),
+        });
+      } catch (error) {
+        console.log("Email failed, but booking created.");
+      }
     }
+
+    res.status(201).json(booking);
   })
 );
 
-// 9. Get My Bookings
+// ============================================================
+// 9. GET MY BOOKINGS (Visitor & Provider) - CORRECTED
+// ============================================================
 router.get(
   "/my",
   protect,
   asyncHandler(async (req, res) => {
     let bookings;
+
+    // If Provider: Show bookings assigned TO them
     if (req.user.role === "service_provider") {
-      bookings = await Booking.find({ provider: req.user._id }).populate(
-        "visitor",
-        "name phone"
-      );
-    } else {
-      bookings = await Booking.find({ visitor: req.user._id }).populate(
-        "provider",
-        "name phone vehicleNumber serviceType"
-      );
+      bookings = await Booking.find({ provider: req.user._id })
+        .populate("visitor", "name phone email")
+        .sort({ createdAt: -1 }); // Newest first
     }
+    // If Visitor: Show bookings created BY them
+    else {
+      bookings = await Booking.find({ visitor: req.user._id })
+        .populate("provider", "name phone vehicleNumber serviceType")
+        .sort({ createdAt: -1 }); // Newest first
+    }
+
     res.json(bookings);
   })
 );
 
-// 10. Get My Live Stats
+// ============================================================
+// 10. GET PROVIDER STATS (Provider)
+// ============================================================
 router.get(
   "/my-stats",
   protect,
@@ -234,6 +257,86 @@ router.get(
     } else {
       res.status(404);
       throw new Error("User not found");
+    }
+  })
+);
+
+// ============================================================
+// 11. UPDATE LIVE LOCATION (Provider)
+// ============================================================
+router.put(
+  "/:id/location",
+  protect,
+  asyncHandler(async (req, res) => {
+    const { latitude, longitude } = req.body;
+
+    const booking = await Booking.findByIdAndUpdate(
+      req.params.id,
+      {
+        liveLocation: {
+          latitude,
+          longitude,
+          lastUpdated: new Date(),
+        },
+        isSharingLocation: true,
+      },
+      { new: true }
+    );
+
+    if (booking) {
+      res.json({ success: true, data: booking });
+    } else {
+      res.status(404);
+      throw new Error("Booking not found");
+    }
+  })
+);
+
+// ============================================================
+// 12. GET LIVE LOCATION (Visitor)
+// ============================================================
+router.get(
+  "/:id/location",
+  protect,
+  asyncHandler(async (req, res) => {
+    const booking = await Booking.findById(req.params.id);
+
+    if (booking) {
+      res.json({
+        isSharing: booking.isSharingLocation,
+        location: booking.liveLocation,
+      });
+    } else {
+      res.status(404);
+      throw new Error("Booking not found");
+    }
+  })
+);
+
+// ============================================================
+// 13. DELETE BOOKING (Cancel)
+// ============================================================
+router.delete(
+  "/:id",
+  protect,
+  asyncHandler(async (req, res) => {
+    const booking = await Booking.findById(req.params.id);
+
+    if (booking) {
+      // Security: Only allow cancellation if user owns the booking
+      if (
+        booking.visitor.toString() === req.user._id.toString() ||
+        booking.provider.toString() === req.user._id.toString()
+      ) {
+        await booking.deleteOne();
+        res.json({ message: "Booking cancelled" });
+      } else {
+        res.status(401);
+        throw new Error("Not authorized to cancel this booking");
+      }
+    } else {
+      res.status(404);
+      throw new Error("Booking not found");
     }
   })
 );

@@ -32,10 +32,15 @@ app.use(xss());
 app.use(morgan("dev"));
 
 // Rate Limiting
+// In backend/server.js
+
 const limiter = rateLimit({
-  windowMs: 10 * 60 * 1000,
-  max: 100,
+  windowMs: 1 * 60 * 1000, // 1 minute
+  max: 1000, // 👈 INCREASE THIS (It was likely 5 or 10. Change to 1000)
+  message: "Too many requests, please try again later."
 });
+
+app.use(limiter);
 app.use(limiter);
 
 // --- IMPORT ROUTES ---

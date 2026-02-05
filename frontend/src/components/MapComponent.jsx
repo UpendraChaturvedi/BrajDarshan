@@ -12,6 +12,7 @@ import L from "leaflet";
 import axios from "axios";
 
 // --- Fix Leaflet Icons ---
+// This handles the issue where markers don't show up in React Leaflet
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl:
@@ -20,7 +21,7 @@ L.Icon.Default.mergeOptions({
   shadowUrl: "https://unpkg.com/leaflet@1.7.1/dist/images/marker-shadow.png",
 });
 
-// --- 🔴 CUSTOM ICON: User Location (Red) ---
+// --- Custom Icons ---
 const userIcon = new L.Icon({
   iconUrl:
     "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png",
@@ -32,7 +33,6 @@ const userIcon = new L.Icon({
   shadowSize: [41, 41],
 });
 
-// --- 🔵 CUSTOM ICON: Temples (Blue) ---
 const templeIcon = new L.Icon({
   iconUrl:
     "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png",
@@ -44,7 +44,6 @@ const templeIcon = new L.Icon({
   shadowSize: [41, 41],
 });
 
-// --- 🏨 CUSTOM ICON: Hotels (Green) ---
 const hotelIcon = new L.Icon({
   iconUrl:
     "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png",
@@ -56,12 +55,24 @@ const hotelIcon = new L.Icon({
   shadowSize: [41, 41],
 });
 
+// --- 🛡️ STRICT VALIDATION HELPER ---
+const isValidCoordinate = (val) => {
+  if (val === null || val === undefined) return false;
+  const num = parseFloat(val);
+  return !isNaN(num) && isFinite(num);
+};
+
 // --- HELPER: Smoothly Recenter Map ---
 const RecenterAutomatically = ({ lat, lng }) => {
   const map = useMap();
   useEffect(() => {
-    if (lat && lng) {
-      map.flyTo([lat, lng], 14, { duration: 1.5 });
+    // Only move map if BOTH coordinates are strictly valid
+    if (isValidCoordinate(lat) && isValidCoordinate(lng)) {
+      try {
+        map.flyTo([lat, lng], 13, { duration: 1.5 });
+      } catch (e) {
+        console.warn("Map flight prevented:", e);
+      }
     }
   }, [lat, lng, map]);
   return null;
@@ -77,25 +88,63 @@ const MapComponent = ({
 }) => {
   const [roadPath, setRoadPath] = useState([]);
 
-  // 1. Determine Map Center (Priority: ViewCenter -> UserLocation -> Default Mathura)
-  const centerLat = viewCenter?.lat || userLocation?.lat || 27.565;
-  const centerLng = viewCenter?.lng || userLocation?.lng || 77.659;
+  // 1. Determine Map Center with Strict Fallbacks
+  const defaultLat = 27.4924; // Mathura
+  const defaultLng = 77.6737;
+
+  let centerLat = defaultLat;
+  let centerLng = defaultLng;
+
+  // Priority logic for centering
+  if (
+    viewCenter &&
+    isValidCoordinate(viewCenter.lat) &&
+    isValidCoordinate(viewCenter.lng)
+  ) {
+    centerLat = viewCenter.lat;
+    centerLng = viewCenter.lng;
+  } else if (
+    userLocation &&
+    isValidCoordinate(userLocation.lat) &&
+    isValidCoordinate(userLocation.lng)
+  ) {
+    centerLat = userLocation.lat;
+    centerLng = userLocation.lng;
+  }
 
   // 2. Fetch OSRM Road Path
   useEffect(() => {
-    if (!userLocation || !route || route.length === 0) {
+    if (
+      !userLocation ||
+      !isValidCoordinate(userLocation.lat) ||
+      !route ||
+      route.length === 0
+    ) {
       setRoadPath([]);
       return;
     }
+
     const fetchRoadRoute = async () => {
       let coordsString = `${userLocation.lng},${userLocation.lat}`;
+      let hasValidWaypoints = false;
+
       route.forEach((step) => {
-        coordsString += `;${step.temple.lng},${step.temple.lat}`;
+        if (
+          step.temple &&
+          isValidCoordinate(step.temple.lng) &&
+          isValidCoordinate(step.temple.lat)
+        ) {
+          coordsString += `;${step.temple.lng},${step.temple.lat}`;
+          hasValidWaypoints = true;
+        }
       });
+
+      if (!hasValidWaypoints) return;
 
       try {
         const url = `https://router.project-osrm.org/route/v1/driving/${coordsString}?overview=full&geometries=geojson`;
         const res = await axios.get(url);
+
         if (res.data.routes && res.data.routes.length > 0) {
           const coords = res.data.routes[0].geometry.coordinates.map((c) => [
             c[1],
@@ -104,35 +153,37 @@ const MapComponent = ({
           setRoadPath(coords);
         }
       } catch (error) {
-        console.error("OSRM Route Error:", error);
         // Fallback: Straight lines
-        const straightPath = [
-          [userLocation.lat, userLocation.lng],
-          ...route.map((r) => [r.temple.lat, r.temple.lng]),
-        ];
+        const straightPath = [[userLocation.lat, userLocation.lng]];
+        route.forEach((r) => {
+          if (r.temple && isValidCoordinate(r.temple.lat)) {
+            straightPath.push([r.temple.lat, r.temple.lng]);
+          }
+        });
         setRoadPath(straightPath);
       }
     };
+
     fetchRoadRoute();
   }, [route, userLocation]);
 
   return (
-    <div className="h-full w-full rounded-2xl overflow-hidden z-0 relative shadow-inner bg-gray-100">
+    <div className="h-full w-full rounded-[2rem] overflow-hidden z-0 relative shadow-inner bg-stone-100 border border-stone-200">
       <MapContainer
         center={[centerLat, centerLng]}
         zoom={13}
         className="h-full w-full"
       >
         <TileLayer
-          attribution="&copy; OpenStreetMap contributors"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
         {/* 1. Recenter Logic */}
         <RecenterAutomatically lat={centerLat} lng={centerLng} />
 
-        {/* 2. 🔴 USER PIN (Only renders if we have GPS) */}
-        {userLocation && (
+        {/* 2. 🔴 USER PIN */}
+        {userLocation && isValidCoordinate(userLocation.lat) && (
           <Marker
             position={[userLocation.lat, userLocation.lng]}
             icon={userIcon}
@@ -149,36 +200,43 @@ const MapComponent = ({
 
         {/* 3. 🔵 TEMPLE MARKERS */}
         {route &&
-          route.map((step, i) => (
-            <Marker
-              key={i}
-              position={[step.temple.lat, step.temple.lng]}
-              icon={templeIcon}
-            >
-              <Popup>
-                <div className="text-center">
-                  <b className="text-blue-700">{step.temple.name}</b>
-                  <br />
-                  <span className="text-xs font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full mt-1 inline-block">
-                    Stop {i + 1}
-                  </span>
-                </div>
-              </Popup>
-            </Marker>
-          ))}
+          route.map((step, i) => {
+            if (!step.temple || !isValidCoordinate(step.temple.lat))
+              return null;
+            return (
+              <Marker
+                key={i}
+                position={[step.temple.lat, step.temple.lng]}
+                icon={templeIcon}
+              >
+                <Popup>
+                  <div className="text-center">
+                    <b className="text-blue-700">{step.temple.name}</b>
+                    <br />
+                    <span className="text-xs font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full mt-1 inline-block">
+                      Stop {i + 1}
+                    </span>
+                  </div>
+                </Popup>
+              </Marker>
+            );
+          })}
 
         {/* 4. 🏨 HOTEL MARKERS */}
         {showHotels &&
           hotels &&
-          hotels.map((h) => (
-            <Marker key={h.id} position={[h.lat, h.lng]} icon={hotelIcon}>
-              <Popup>
-                <b>{h.name}</b>
-                <br />
-                <span className="text-green-600 font-bold">₹{h.price}</span>
-              </Popup>
-            </Marker>
-          ))}
+          hotels.map((h) => {
+            if (!isValidCoordinate(h.lat)) return null;
+            return (
+              <Marker key={h.id} position={[h.lat, h.lng]} icon={hotelIcon}>
+                <Popup>
+                  <b>{h.name}</b>
+                  <br />
+                  <span className="text-green-600 font-bold">₹{h.price}</span>
+                </Popup>
+              </Marker>
+            );
+          })}
 
         {/* 5. 🛣️ ROAD PATH */}
         {roadPath.length > 0 && (
@@ -186,10 +244,11 @@ const MapComponent = ({
             positions={roadPath}
             pathOptions={{
               color: "#4f46e5",
-              weight: 6,
-              opacity: 0.8,
+              weight: 5,
+              opacity: 0.7,
               lineCap: "round",
               lineJoin: "round",
+              dashArray: "10, 10",
             }}
           />
         )}
@@ -198,4 +257,5 @@ const MapComponent = ({
   );
 };
 
+// 👇 CRITICAL: THIS LINE WAS LIKELY MISSING
 export default MapComponent;
