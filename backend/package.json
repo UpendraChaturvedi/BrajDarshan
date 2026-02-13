@@ -26,6 +26,7 @@
     "morgan": "^1.10.1",
     "nodemailer": "^7.0.13",
     "pdfkit": "^0.17.2",
+    "twilio": "^5.12.1",
     "xss-clean": "^0.1.4"
   }
 }

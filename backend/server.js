@@ -9,6 +9,11 @@ import morgan from "morgan";
 import connectDB from "./config/db.js";
 import { errorHandler } from "./middleware/errorMiddleware.js";
 import aiRoutes from "./routes/chatRoutes.js";
+
+
+// sos
+
+import  sendSOS from './controllers/sosController.js';
 // Load env vars
 dotenv.config();
 
@@ -57,6 +62,9 @@ app.use("/api/plan", plannerRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/bookings", bookingRoutes); // <--- 2. NEW ROUTE ADDED (Fixes the 404 Error)
 app.use("/api/chat", aiRoutes);
+// sos one
+
+app.post("/api/sos", sendSOS);
 
 // --- ERROR HANDLER ---
 app.use(errorHandler);

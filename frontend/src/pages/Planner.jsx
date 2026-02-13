@@ -4,6 +4,9 @@ import MapComponent from "../components/MapComponent";
 import Navbar from "../components/Navbar";
 import AuthContext from "../context/AuthContext";
 // 👇 IMPORT THE NEW TRACKING COMPONENT
+
+
+import SOSButton from "../components/SOSButton";
 import TrackProvider from "../components/TrackProvider";
 import {
   Navigation,
@@ -1023,6 +1026,8 @@ const Planner = () => {
             </div>
           </div>
         )}
+
+        <SOSButton />
       </div>
     </>
   );
