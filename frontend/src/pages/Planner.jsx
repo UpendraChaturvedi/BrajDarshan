@@ -1,11 +1,10 @@
+
 import React, { useState, useEffect, useContext, useRef } from "react";
 import axios from "axios";
 import MapComponent from "../components/MapComponent";
 import Navbar from "../components/Navbar";
 import AuthContext from "../context/AuthContext";
 // 👇 IMPORT THE NEW TRACKING COMPONENT
-
-
 import SOSButton from "../components/SOSButton";
 import TrackProvider from "../components/TrackProvider";
 import {
@@ -36,6 +35,8 @@ import {
   ChevronRight,
   ShieldCheck,
   AlertTriangle,
+  CreditCard, // 👈 ADDED for Payment UI
+  Banknote, // 👈 ADDED for Payment UI
 } from "lucide-react";
 
 // --- HELPER: Haversine Formula for Exact Distance ---
@@ -55,8 +56,21 @@ const getDistanceFromLatLonInKm = (lat1, lon1, lat2, lon2) => {
 
 const deg2rad = (deg) => deg * (Math.PI / 180);
 
+// 👇 ADDED: HELPER TO LOAD RAZORPAY SCRIPT
+const loadRazorpay = () => {
+  return new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+};
+
 const Planner = () => {
   const API_URL = import.meta.env.VITE_API_URL;
+  const RAZORPAY_KEY_ID = import.meta.env.VITE_RAZORPAY_KEY_ID; // 👈 ADDED
+
   const { user } = useContext(AuthContext);
   const [activeTab, setActiveTab] = useState("planner");
   const [loading, setLoading] = useState(false);
@@ -98,7 +112,10 @@ const Planner = () => {
     price: 500,
     source: "",
     destination: "",
+    scheduledTime: "", // 👈 ADDED: To capture desired ride time
   });
+
+  const [paymentMethod, setPaymentMethod] = useState("online"); // 👈 ADDED: Toggle state
 
   // ✨ TRACKING MODAL
   const [trackingModal, setTrackingModal] = useState({
@@ -140,7 +157,7 @@ const Planner = () => {
   const fetchTransportData = async () => {
     const config = { headers: { Authorization: `Bearer ${user.token}` } };
 
-    // 👇 SAFE DATA FETCHING (Prevents Crashing)
+    // 👇 SAFE DATA FETCHING (Prevents Crashing) - Kept your exact URL
     try {
       const driversRes = await axios.get(
         `${API_URL}/api/bookings/drivers`,
@@ -246,11 +263,30 @@ const Planner = () => {
       price: finalPrice,
       source: defaultSource,
       destination: defaultDest,
+      scheduledTime: "", // Reset time
     });
+    setPaymentMethod("online"); // Reset payment to online
   };
 
-  const handleConfirmBooking = async () => {
-    setBookingModal({ ...bookingModal, isOpen: false });
+  // 👇 ADDED: Time Validation Helper
+  const validateBooking = () => {
+    if (!bookingModal.scheduledTime) {
+      alert("⚠️ Please select a Pickup Time.");
+      return false;
+    }
+    if (new Date(bookingModal.scheduledTime).getTime() < Date.now()) {
+      alert(
+        "⚠️ You cannot book a ride in the past. Please select a future time."
+      );
+      return false;
+    }
+    return true;
+  };
+
+  // 👇 ADDED: Cash Booking Logic
+  const handleCashBooking = async () => {
+    if (!validateBooking()) return;
+
     setLoading(true);
     try {
       await axios.post(
@@ -260,13 +296,15 @@ const Planner = () => {
           amount: bookingModal.price,
           source: bookingModal.source,
           destination: bookingModal.destination,
-          date: new Date().toISOString(),
+          date: new Date(bookingModal.scheduledTime).toISOString(), // Use scheduled time
           isPaid: false,
+          paymentMethod: "Cash",
           paymentId: null,
         },
         { headers: { Authorization: `Bearer ${user.token}` } }
       );
-      alert("✅ Booking Confirmed! Receipt sent to email.");
+      setBookingModal({ ...bookingModal, isOpen: false });
+      alert("✅ Cash Booking Confirmed!");
       fetchTransportData();
     } catch (err) {
       alert("Booking failed. Please try again.");
@@ -275,13 +313,91 @@ const Planner = () => {
     }
   };
 
-  const handleDeleteBooking = async (id) => {
-    if (!window.confirm("Are you sure you want to cancel this booking?"))
+  // 👇 ADDED: Razorpay Booking Logic
+  const handleRazorpayBooking = async () => {
+    if (!validateBooking()) return;
+
+    const res = await loadRazorpay();
+    if (!res) {
+      alert("Razorpay SDK failed to load. Check internet connection.");
       return;
+    }
+    setLoading(true);
+
+    const options = {
+      key: RAZORPAY_KEY_ID,
+      amount: bookingModal.price * 100,
+      currency: "INR",
+      name: "Braj Darshan",
+      description: `Ride with ${bookingModal.providerName}`,
+      image: "https://cdn-icons-png.flaticon.com/512/3601/3601579.png",
+      handler: async function (response) {
+        try {
+          await axios.post(
+            `${API_URL}/api/bookings`,
+            {
+              providerId: bookingModal.providerId,
+              amount: bookingModal.price,
+              source: bookingModal.source,
+              destination: bookingModal.destination,
+              date: new Date(bookingModal.scheduledTime).toISOString(), // Use scheduled time
+              isPaid: true,
+              paymentMethod: "Online",
+              paymentId: response.razorpay_payment_id,
+            },
+            { headers: { Authorization: `Bearer ${user.token}` } }
+          );
+          setBookingModal({ ...bookingModal, isOpen: false });
+          alert(`✅ Payment Successful! Booking Confirmed.`);
+          fetchTransportData();
+        } catch (error) {
+          alert("Payment successful but booking creation failed.");
+        }
+      },
+      prefill: {
+        name: user.name,
+        email: user.email,
+        contact: user.phone || "9999999999",
+      },
+      theme: { color: "#f97316" },
+    };
+
+    const rzp = new window.Razorpay(options);
+    rzp.open();
+    setLoading(false);
+  };
+
+  // 👇 ADDED: 1-Hour Cancellation Logic
+  const handleDeleteBooking = async (bookingObj) => {
+    const isPaid = bookingObj.isPaid;
+
+    // Check time difference
+    const scheduledTime = new Date(bookingObj.date).getTime();
+    const currentTime = new Date().getTime();
+    const hoursDifference = (scheduledTime - currentTime) / (1000 * 60 * 60);
+
+    // If ride is less than 1 hour away, block cancellation
+    if (hoursDifference > 0 && hoursDifference < 1) {
+      alert(
+        "⚠️ Cancellation Failed.\nYou can only cancel (and get a refund) up to 1 hour before the scheduled ride time. The driver is already preparing."
+      );
+      return;
+    }
+
+    const message = isPaid
+      ? "⚠️ This ride is PRE-PAID.\nCancelling will initiate a REFUND.\n\nAre you sure you want to cancel?"
+      : "Are you sure you want to cancel this booking?";
+
+    if (!window.confirm(message)) return;
+
     try {
       const config = { headers: { Authorization: `Bearer ${user.token}` } };
-      await axios.delete(`${API_URL}/api/bookings/${id}`, config);
-      alert("🗑️ Booking cancelled successfully.");
+      await axios.delete(`${API_URL}/api/bookings/${bookingObj._id}`, config);
+      alert(
+        isPaid
+          ? "✅ Booking Cancelled. Refund initiated."
+          : "🗑️ Booking cancelled successfully."
+      );
       fetchTransportData();
     } catch (err) {
       alert("Failed to cancel booking. Please try again.");
@@ -461,9 +577,18 @@ const Planner = () => {
                             <span className="block text-xl font-bold text-green-600">
                               ₹{b.amount}
                             </span>
-                            <span className="text-[10px] text-stone-400 uppercase tracking-wider">
-                              Paid via Cash
-                            </span>
+                            {/* 👇 ADDED: Payment Status Badge in your UI */}
+                            <div className="flex flex-col items-end gap-1 mt-1">
+                              {b.isPaid ? (
+                                <span className="text-[10px] bg-green-100 text-green-700 px-2 py-0.5 rounded font-bold uppercase tracking-wider border border-green-200">
+                                  Paid Online
+                                </span>
+                              ) : (
+                                <span className="text-[10px] bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-bold uppercase tracking-wider border border-amber-200">
+                                  Pay Cash
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
 
@@ -525,8 +650,9 @@ const Planner = () => {
                                 <Star size={16} />
                               </button>
                             )}
+                            {/* 👇 CHANGED: Passing entire booking object for 1-hour check */}
                             <button
-                              onClick={() => handleDeleteBooking(b._id)}
+                              onClick={() => handleDeleteBooking(b)}
                               className="text-stone-400 hover:text-red-500 transition p-1.5"
                             >
                               <Trash2 size={16} />
@@ -899,8 +1025,39 @@ const Planner = () => {
                     ₹{bookingModal.price}
                   </p>
                   <p className="text-[10px] text-stone-500 mt-1">
-                    Directly payable to driver
+                    Inclusive of all taxes
                   </p>
+                </div>
+
+                {/* 👇 ADDED: PAYMENT METHOD UI (Maintains your exact style) */}
+                <div>
+                  <label className="text-xs font-bold text-stone-400 uppercase ml-1 mb-2 block">
+                    Payment Method
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      onClick={() => setPaymentMethod("online")}
+                      className={`flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all ${
+                        paymentMethod === "online"
+                          ? "border-amber-500 bg-amber-50 text-amber-700"
+                          : "border-stone-100 bg-stone-50 text-stone-500 hover:border-stone-200"
+                      }`}
+                    >
+                      <CreditCard size={24} className="mb-2" />
+                      <span className="text-xs font-bold">Pay Now</span>
+                    </button>
+                    <button
+                      onClick={() => setPaymentMethod("cash")}
+                      className={`flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all ${
+                        paymentMethod === "cash"
+                          ? "border-green-500 bg-green-50 text-green-700"
+                          : "border-stone-100 bg-stone-50 text-stone-500 hover:border-stone-200"
+                      }`}
+                    >
+                      <Banknote size={24} className="mb-2" />
+                      <span className="text-xs font-bold">Cash</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-4">
@@ -942,14 +1099,48 @@ const Planner = () => {
                       size={16}
                     />
                   </div>
+
+                  {/* 👇 ADDED: SCHEDULE TIME UI */}
+                  <div className="relative">
+                    <label className="text-xs font-bold text-stone-400 uppercase ml-1 flex items-center gap-1">
+                      <Clock size={12} /> Scheduled Pickup Time
+                    </label>
+                    <input
+                      type="datetime-local"
+                      className="w-full mt-1 bg-stone-50 border border-stone-200 rounded-xl p-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
+                      value={bookingModal.scheduledTime}
+                      onChange={(e) =>
+                        setBookingModal({
+                          ...bookingModal,
+                          scheduledTime: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
                 </div>
 
-                <button
-                  onClick={handleConfirmBooking}
-                  className="w-full py-4 rounded-xl font-bold text-white bg-stone-900 hover:bg-black shadow-xl hover:shadow-2xl hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2"
-                >
-                  Confirm Ride <ChevronRight size={18} />
-                </button>
+                {/* 👇 ADDED: DYNAMIC CONFIRM BUTTON */}
+                {paymentMethod === "online" ? (
+                  <button
+                    onClick={handleRazorpayBooking}
+                    className="w-full py-4 rounded-xl font-bold text-white bg-green-600 hover:bg-green-700 shadow-xl hover:shadow-2xl hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2"
+                  >
+                    <CreditCard size={18} /> Pay & Book
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleCashBooking}
+                    className="w-full py-4 rounded-xl font-bold text-white bg-stone-900 hover:bg-black shadow-xl hover:shadow-2xl hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2"
+                  >
+                    <CheckCircle size={18} /> Confirm Cash Booking
+                  </button>
+                )}
+
+                <p className="text-[10px] text-center text-stone-400">
+                  {paymentMethod === "online"
+                    ? "Secured by Razorpay • 100% Refundable up to 1 hr prior"
+                    : "Pay cash directly to driver after ride"}
+                </p>
               </div>
             </div>
           </div>

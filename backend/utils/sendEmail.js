@@ -1,3 +1,4 @@
+
 import nodemailer from "nodemailer";
 import dotenv from "dotenv";
 import PDFDocument from "pdfkit";
@@ -204,12 +205,10 @@ export const sendBookingConfirmation = async (email, name, bookingDetails) => {
       .fontSize(12)
       .text("TOTAL AMOUNT PAID", cardX + 20, yPos + 24);
 
-    doc
-      .fontSize(22)
-      .text(`₹ ${bookingDetails.price}`, cardX, yPos + 18, {
-        align: "right",
-        width: cardWidth - 20,
-      });
+    doc.fontSize(22).text(`₹ ${bookingDetails.price}`, cardX, yPos + 18, {
+      align: "right",
+      width: cardWidth - 20,
+    });
 
     // ================= FOOTER =================
     const footerY = 780;
@@ -229,12 +228,19 @@ export const sendBookingConfirmation = async (email, name, bookingDetails) => {
       doc.on("end", () => resolve(Buffer.concat(buffers)));
     });
 
-    // --- SEND EMAIL ---
+    // --- SEND EMAIL (UPDATED WITH OTP) ---
     const htmlContent = `
       <div style="font-family: Arial, sans-serif; padding: 20px; text-align: center;">
         <h2 style="color: #ea580c;">Yatra Confirmed! ✅</h2>
         <p>Namaste <strong>${name}</strong>,</p>
         <p>Your ride with <strong>${bookingDetails.driverName}</strong> is confirmed.</p>
+        
+        <div style="background: #fff7ed; padding: 20px; border-radius: 12px; margin: 20px auto; max-width: 300px; border: 2px dashed #ea580c;">
+            <p style="margin: 0; color: #ea580c; font-weight: bold; text-transform: uppercase; font-size: 12px;">Your Ride PIN (OTP)</p>
+            <h1 style="margin: 10px 0 0 0; font-size: 36px; color: #111827; letter-spacing: 5px;">${bookingDetails.otp}</h1>
+            <p style="margin: 10px 0 0 0; font-size: 12px; color: #6b7280;">Give this code to the driver to start the ride.</p>
+        </div>
+
         <br/>
         <p>👇 <strong>Download your Official Receipt below</strong> 👇</p>
       </div>
@@ -243,9 +249,7 @@ export const sendBookingConfirmation = async (email, name, bookingDetails) => {
     await transporter.sendMail({
       from: `"Braj Darshan Accounts" <${process.env.EMAIL_USER}>`,
       to: email,
-      subject: `✅ Booking Confirmed: #${bookingDetails.bookingId
-        .toString()
-        .slice(-6)}`,
+      subject: `✅ Booking Confirmed (OTP: ${bookingDetails.otp})`,
       html: htmlContent,
       attachments: [
         {
@@ -258,7 +262,7 @@ export const sendBookingConfirmation = async (email, name, bookingDetails) => {
       ],
     });
 
-    console.log(`📧 Receipt sent to ${email}`);
+    console.log(`📧 Receipt + OTP sent to ${email}`);
   } catch (error) {
     console.error("❌ Email Error:", error);
   }

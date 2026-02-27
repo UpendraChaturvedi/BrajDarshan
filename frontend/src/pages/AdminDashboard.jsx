@@ -12,21 +12,22 @@ import {
   Car,
   Bus,
   Plus,
+  CreditCard,
+  Wallet,
 } from "lucide-react";
 
 const AdminDashboard = () => {
-  // 👇 SMART SWITCH FOR DEPLOYMENT
   const API_URL = import.meta.env.VITE_API_URL;
-
   const { user } = useContext(AuthContext);
-  const [activeTab, setActiveTab] = useState("drivers"); // 'drivers' or 'buses'
+  const [activeTab, setActiveTab] = useState("drivers"); // 'drivers', 'buses', or 'payouts'
 
   // Data States
   const [providers, setProviders] = useState([]);
   const [complaints, setComplaints] = useState([]);
   const [buses, setBuses] = useState([]);
+  const [allBookings, setAllBookings] = useState([]);
 
-  // Form State for New Bus (UPDATED to use busNumber)
+  // Form State for New Bus
   const [newBus, setNewBus] = useState({
     busNumber: "",
     startPoint: "",
@@ -40,20 +41,24 @@ const AdminDashboard = () => {
     try {
       const config = { headers: { Authorization: `Bearer ${user.token}` } };
 
-      // 1. Fetch Drivers
       const provRes = await axios.get(`${API_URL}/api/admin/providers`, config);
       setProviders(provRes.data);
 
-      // 2. Fetch Complaints
       const compRes = await axios.get(
         `${API_URL}/api/admin/complaints`,
         config
       );
       setComplaints(compRes.data);
 
-      // 3. Fetch Buses
       const busRes = await axios.get(`${API_URL}/api/admin/public-bus`);
       setBuses(busRes.data);
+
+      // Fetch all bookings for the payout screen
+      const bookingRes = await axios.get(
+        `${API_URL}/api/bookings/all-admin`,
+        config
+      );
+      setAllBookings(bookingRes.data);
     } catch (err) {
       console.error(err);
     }
@@ -89,12 +94,10 @@ const AdminDashboard = () => {
     }
   };
 
-  // --- BUS ACTIONS ---
   const handleAddBus = async (e) => {
     e.preventDefault();
     try {
       const config = { headers: { Authorization: `Bearer ${user.token}` } };
-      // Sends 'busNumber' to the backend
       await axios.post(`${API_URL}/api/admin/public-bus`, newBus, config);
       setNewBus({
         busNumber: "",
@@ -132,6 +135,33 @@ const AdminDashboard = () => {
     }
   };
 
+  // --- PAYOUT CALCULATIONS ---
+  const totalEscrow = allBookings
+    .filter(
+      (b) =>
+        b.isPaid && b.paymentMethod === "Online" && b.status === "Completed"
+    )
+    .reduce((sum, b) => sum + b.amount, 0);
+
+  const driverPayouts = {};
+  allBookings.forEach((b) => {
+    if (
+      b.isPaid &&
+      b.paymentMethod === "Online" &&
+      b.status === "Completed" &&
+      b.provider
+    ) {
+      if (!driverPayouts[b.provider._id]) {
+        driverPayouts[b.provider._id] = {
+          name: b.provider.name,
+          phone: b.provider.phone,
+          amount: 0,
+        };
+      }
+      driverPayouts[b.provider._id].amount += b.amount;
+    }
+  });
+
   return (
     <>
       <Navbar />
@@ -160,6 +190,16 @@ const AdminDashboard = () => {
               }`}
             >
               <Bus size={16} /> Govt. Buses
+            </button>
+            <button
+              onClick={() => setActiveTab("payouts")}
+              className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-all ${
+                activeTab === "payouts"
+                  ? "bg-white shadow-md text-purple-600"
+                  : "text-gray-500 hover:bg-gray-200"
+              }`}
+            >
+              <Wallet size={16} /> Escrow & Payouts
             </button>
           </div>
         </div>
@@ -257,8 +297,6 @@ const AdminDashboard = () => {
                   <h2 className="text-xl font-bold text-gray-700 flex items-center gap-2 mb-4">
                     <Bus className="text-green-500" /> Manage Government Buses
                   </h2>
-
-                  {/* Add Bus Form */}
                   <form
                     onSubmit={handleAddBus}
                     className="flex flex-wrap gap-2 items-end"
@@ -328,8 +366,6 @@ const AdminDashboard = () => {
                     </button>
                   </form>
                 </div>
-
-                {/* Bus List */}
                 <div className="overflow-x-auto max-h-96">
                   <table className="w-full text-left text-sm">
                     <thead className="bg-gray-50 text-xs uppercase font-bold text-gray-500">
@@ -378,9 +414,60 @@ const AdminDashboard = () => {
                 </div>
               </>
             )}
+
+            {/* === PAYOUTS TAB === */}
+            {activeTab === "payouts" && (
+              <>
+                <div className="p-6 border-b bg-purple-50 flex justify-between items-center">
+                  <h2 className="text-xl font-bold text-purple-900 flex items-center gap-2">
+                    <Wallet className="text-purple-600" /> Financial Overview
+                  </h2>
+                  <div className="bg-purple-600 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-md">
+                    Total Escrow: ₹{totalEscrow}
+                  </div>
+                </div>
+                <div className="p-6">
+                  <h3 className="font-bold text-gray-700 mb-4">
+                    Pending Payouts to Drivers
+                  </h3>
+                  {Object.keys(driverPayouts).length === 0 ? (
+                    <p className="text-gray-400 italic">
+                      No pending payouts required. All drivers are fully
+                      settled.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {Object.values(driverPayouts).map((driver, idx) => (
+                        <div
+                          key={idx}
+                          className="flex justify-between items-center bg-gray-50 p-4 rounded-2xl border border-gray-200"
+                        >
+                          <div>
+                            <p className="font-bold text-gray-900">
+                              {driver.name}
+                            </p>
+                            <p className="text-xs text-gray-500">
+                              Contact: {driver.phone}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-xs text-gray-400 uppercase font-bold tracking-wide">
+                              You Owe
+                            </p>
+                            <p className="text-xl font-bold text-green-600">
+                              ₹{driver.amount}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
 
-          {/* COMPLAINTS BOX (Always Visible) */}
+          {/* === COMPLAINTS BOX (Always Visible) === */}
           <div className="bg-white rounded-3xl shadow-xl border border-red-100 overflow-hidden lg:col-span-2">
             <div className="p-6 border-b bg-red-50 flex justify-between items-center">
               <h2 className="text-xl font-bold text-red-900 flex gap-2">
@@ -432,4 +519,5 @@ const AdminDashboard = () => {
     </>
   );
 };
+
 export default AdminDashboard;

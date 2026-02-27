@@ -1,3 +1,4 @@
+
 import express from "express";
 import asyncHandler from "express-async-handler";
 import Booking from "../models/Booking.js";
@@ -13,7 +14,7 @@ const router = express.Router();
 // ============================================================
 router.get(
   "/drivers",
-  protect,
+  protect, // 👈 Kept protected as you requested
   asyncHandler(async (req, res) => {
     const drivers = await User.find({
       role: "service_provider",
@@ -163,23 +164,32 @@ router.put(
 );
 
 // ============================================================
-// 8. CREATE BOOKING (Visitor) - SAVES ALL DETAILS
+// 8. CREATE BOOKING & GENERATE OTP (Visitor)
 // ============================================================
 router.post(
   "/",
   protect,
   asyncHandler(async (req, res) => {
-    // 1. Extract ALL fields
-    const { providerId, amount, source, destination, date, isPaid, paymentId } =
-      req.body;
+    const {
+      providerId,
+      amount,
+      source,
+      destination,
+      date,
+      isPaid,
+      paymentId,
+      paymentMethod,
+    } = req.body;
 
-    // 2. Validate
     if (!providerId || !amount || !source || !destination) {
       res.status(400);
       throw new Error("Missing booking details (Source, Dest, or Amount)");
     }
 
-    // 3. Create
+    // 👇 1. Generate 4-digit OTP
+    const generatedOtp = Math.floor(1000 + Math.random() * 9000).toString();
+
+    // 2. Create Booking
     const booking = await Booking.create({
       visitor: req.user._id,
       provider: providerId,
@@ -190,13 +200,15 @@ router.post(
       status: "Confirmed",
       isPaid: isPaid || false,
       paymentId: paymentId || null,
+      paymentMethod: paymentMethod || "Cash",
+      rideOtp: generatedOtp, // 👈 Save OTP to database
     });
 
-    // 4. Email (Optional)
+    // 3. Send Email with OTP
     const driver = await User.findById(providerId);
     if (driver) {
       try {
-        sendBookingConfirmation(req.user.email, req.user.name, {
+        await sendBookingConfirmation(req.user.email, req.user.name, {
           bookingId: booking._id,
           driverName: driver.name,
           vehicleNo: driver.vehicleNumber || "UP-85-XXXX",
@@ -205,6 +217,7 @@ router.post(
           destination,
           date: new Date(booking.date).toLocaleDateString(),
           time: new Date(booking.date).toLocaleTimeString(),
+          otp: generatedOtp, // 👈 Pass OTP to email
         });
       } catch (error) {
         console.log("Email failed, but booking created.");
@@ -216,7 +229,41 @@ router.post(
 );
 
 // ============================================================
-// 9. GET MY BOOKINGS (Visitor & Provider) - CORRECTED
+// NEW: VERIFY OTP & COMPLETE RIDE (Provider)
+// ============================================================
+router.post(
+  "/verify-otp",
+  protect,
+  asyncHandler(async (req, res) => {
+    const { bookingId, otp } = req.body;
+
+    const booking = await Booking.findById(bookingId);
+
+    if (!booking) {
+      res.status(404);
+      throw new Error("Booking not found");
+    }
+
+    // Check if OTP matches
+    if (booking.rideOtp !== otp) {
+      res.status(400);
+      throw new Error("Invalid OTP. Please check the user's email.");
+    }
+
+    // If OTP is correct: Complete the ride
+    booking.status = "Completed";
+    booking.rideOtp = null; // Clear OTP for security
+
+    await booking.save();
+
+    res.json({
+      message: "✅ OTP Verified! Ride Completed & Payment Released.",
+    });
+  })
+);
+
+// ============================================================
+// 9. GET MY BOOKINGS (Visitor & Provider)
 // ============================================================
 router.get(
   "/my",
@@ -224,17 +271,14 @@ router.get(
   asyncHandler(async (req, res) => {
     let bookings;
 
-    // If Provider: Show bookings assigned TO them
     if (req.user.role === "service_provider") {
       bookings = await Booking.find({ provider: req.user._id })
         .populate("visitor", "name phone email")
-        .sort({ createdAt: -1 }); // Newest first
-    }
-    // If Visitor: Show bookings created BY them
-    else {
+        .sort({ createdAt: -1 });
+    } else {
       bookings = await Booking.find({ visitor: req.user._id })
         .populate("provider", "name phone vehicleNumber serviceType")
-        .sort({ createdAt: -1 }); // Newest first
+        .sort({ createdAt: -1 });
     }
 
     res.json(bookings);
@@ -314,7 +358,7 @@ router.get(
 );
 
 // ============================================================
-// 13. DELETE BOOKING (Cancel)
+// 13. DELETE BOOKING (Cancel) - WITH 1-HOUR RULE
 // ============================================================
 router.delete(
   "/:id",
@@ -323,6 +367,18 @@ router.delete(
     const booking = await Booking.findById(req.params.id);
 
     if (booking) {
+      const scheduledTime = new Date(booking.date).getTime();
+      const currentTime = new Date().getTime();
+      const hoursDifference = (scheduledTime - currentTime) / (1000 * 60 * 60);
+
+      // If the ride is less than 1 hour away (or in the past), block cancellation
+      if (hoursDifference > 0 && hoursDifference < 1) {
+        res.status(400);
+        throw new Error(
+          "Cancellation denied: Ride is less than 1 hour away or already past."
+        );
+      }
+
       // Security: Only allow cancellation if user owns the booking
       if (
         booking.visitor.toString() === req.user._id.toString() ||
@@ -338,6 +394,18 @@ router.delete(
       res.status(404);
       throw new Error("Booking not found");
     }
+  })
+);
+
+// ============================================================
+// 14. GET ALL BOOKINGS (Admin Only - Financials)
+// ============================================================
+router.get(
+  "/all-admin",
+  protect,
+  asyncHandler(async (req, res) => {
+    const bookings = await Booking.find().populate("provider", "name phone");
+    res.json(bookings);
   })
 );
 

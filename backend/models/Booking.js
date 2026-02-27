@@ -1,30 +1,23 @@
+
 import mongoose from "mongoose";
 
 const bookingSchema = mongoose.Schema(
   {
-    visitor: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-    },
-    provider: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-    },
-    // 👇 ADDED: Critical for Planner to show route
+    visitor: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    provider: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     source: { type: String, required: true },
     destination: { type: String, required: true },
-
-    // 👇 ADDED: Critical for Planner to show price
     amount: { type: Number, required: true },
-
     status: { type: String, default: "Confirmed" },
-
-    // 👇 RENAMED: Changed 'travelDate' to 'date' to match your Frontend code (b.date)
     date: { type: Date, default: Date.now },
 
-    // --- LIVE TRACKING ---
+    paymentMethod: { type: String, enum: ["Cash", "Online"], default: "Cash" },
+    isPaid: { type: Boolean, default: false },
+    paymentId: { type: String, default: null }, 
+
+    // 👇 ADDED THIS LINE: Stores the 4-digit PIN
+    rideOtp: { type: String },
+
     liveLocation: {
       latitude: { type: Number },
       longitude: { type: Number },
